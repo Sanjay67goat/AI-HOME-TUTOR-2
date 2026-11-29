@@ -1,0 +1,3460 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI Home Tutor — 3D Desktop Studio & AI Quiz Arena</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js & OrbitControls (r128) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            obsidian: {
+              950: '#040711',
+              900: '#091021',
+              850: '#0f172e',
+              800: '#16213e',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 20% 15%, #121a3b 0%, #070b1a 52%, #03050c 100%);
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: rgba(10, 16, 34, 0.75); }
+    ::-webkit-scrollbar-thumb {
+      background: linear-gradient(180deg, #22d3ee, #a855f7, #ec4899);
+      border-radius: 9999px;
+    }
+
+    .studio-glass {
+      background: linear-gradient(145deg, rgba(16, 25, 50, 0.88), rgba(10, 15, 32, 0.92));
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(129, 140, 248, 0.28);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .studio-card {
+      background: linear-gradient(145deg, rgba(26, 37, 68, 0.65), rgba(14, 21, 42, 0.78));
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .studio-card:hover {
+      border-color: rgba(56, 189, 248, 0.55);
+      background: linear-gradient(145deg, rgba(35, 50, 90, 0.82), rgba(20, 29, 58, 0.88));
+      transform: translateY(-1px);
+    }
+
+    @keyframes auroraFlow {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    .aurora-progress-bar {
+      background: linear-gradient(90deg, #22d3ee, #10b981, #fbbf24, #ec4899, #a855f7, #22d3ee);
+      background-size: 250% 250%;
+      animation: auroraFlow 3.5s ease infinite;
+    }
+
+    #desktop-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #workspace-split {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    @media (orientation: landscape) and (min-width: 768px) {
+      #workspace-split:not(.force-portrait) { flex-direction: row; }
+      #workspace-split:not(.force-portrait) #viewport-pane { flex: 1 1 59%; height: 100%; }
+      #workspace-split:not(.force-portrait) #dock-pane {
+        flex: 0 0 41%;
+        max-width: 570px;
+        min-width: 400px;
+        height: 100%;
+        border-left: 1px solid rgba(148, 163, 184, 0.16);
+      }
+    }
+
+    @media (orientation: portrait), (max-width: 767px) {
+      #workspace-split:not(.force-landscape) { flex-direction: column; }
+      #workspace-split:not(.force-landscape) #viewport-pane {
+        flex: 0 0 44%;
+        width: 100%;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+      }
+      #workspace-split:not(.force-landscape) #dock-pane {
+        flex: 1 1 56%;
+        width: 100%;
+        min-height: 0;
+      }
+    }
+
+    #workspace-split.force-portrait { flex-direction: column !important; }
+    #workspace-split.force-portrait #viewport-pane {
+      flex: 0 0 44% !important;
+      width: 100% !important;
+      max-width: none !important;
+      border-left: none !important;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.18) !important;
+    }
+    #workspace-split.force-portrait #dock-pane {
+      flex: 1 1 56% !important;
+      width: 100% !important;
+      max-width: none !important;
+      min-width: 0 !important;
+      border-left: none !important;
+    }
+
+    #workspace-split.force-landscape { flex-direction: row !important; }
+    #workspace-split.force-landscape #viewport-pane {
+      flex: 1 1 58% !important;
+      height: 100% !important;
+      border-bottom: none !important;
+    }
+    #workspace-split.force-landscape #dock-pane {
+      flex: 0 0 42% !important;
+      max-width: 560px !important;
+      min-width: 340px !important;
+      height: 100% !important;
+      border-left: 1px solid rgba(148, 163, 184, 0.16) !important;
+    }
+
+    #canvas-container {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    .hotspot-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      cursor: pointer;
+      transition: transform 0.18s ease, opacity 0.2s ease;
+      z-index: 15;
+    }
+    .hotspot-pin:hover {
+      transform: translate(-50%, -50%) scale(1.1);
+      z-index: 25;
+    }
+
+    .tft-lcd-grid {
+      background-image:
+        linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.22) 50%),
+        linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+      background-size: 100% 3px, 3px 100%;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(1.25); }
+    }
+    .led-pulse { animation: pulseGlow 1.8s infinite ease-in-out; }
+  </style>
+</head>
+<body class="bg-obsidian-950 text-slate-100 select-none">
+
+  <div id="desktop-shell">
+    <!-- ==================== TOP DESKTOP STUDIO HEADER BAR ==================== -->
+    <header class="h-12 sm:h-14 bg-gradient-to-r from-[#0a1024]/95 via-[#121b3d]/95 to-[#1b1138]/95 border-b border-indigo-500/30 px-2.5 sm:px-4 flex items-center justify-between gap-1.5 shrink-0 z-30 shadow-lg shadow-indigo-950/50">
+      <!-- Brand Identity + XP Gamification Pill -->
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-cyan-400 via-blue-500 to-fuchsia-500 flex items-center justify-center shadow-lg shadow-fuchsia-500/30 shrink-0 ring-1 ring-white/25">
+          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+          </svg>
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-1.5">
+            <h1 class="font-extrabold text-xs sm:text-sm tracking-tight bg-gradient-to-r from-cyan-200 via-white to-fuchsia-200 bg-clip-text text-transparent truncate">AI HOME TUTOR 3D</h1>
+            <!-- Live XP & Streak Badge -->
+            <button onclick="setCameraPreset('trophy')" title="Inspect 3D Achievement Trophy"
+              class="inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-400/45 hover:brightness-125 transition shrink-0">
+              <span>🏆</span>
+              <span id="header-xp-badge">120 XP</span>
+              <span class="text-amber-400">•</span>
+              <span id="header-streak-badge">🔥3</span>
+            </button>
+          </div>
+          <p class="text-[10px] font-mono text-indigo-200/75 hidden lg:block truncate">ESP32-S3 • VC-02 Voice • OV7670 Vision • 2.8" TFT • Quiz Battle</p>
+        </div>
+      </div>
+
+      <!-- Right Studio Controls -->
+      <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <!-- Master AI Voice Toggle -->
+        <button id="btn-ai-voice-master" onclick="toggleAIVoiceMode()" title="Activate Conversational AI Voice Assistant"
+          class="px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500/25 via-cyan-500/25 to-blue-500/25 hover:brightness-125 border border-emerald-400/60 text-xs font-extrabold flex items-center gap-1.5 text-emerald-200 shadow-lg shadow-emerald-500/20 transition">
+          <span id="ai-voice-master-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="ai-voice-master-label" class="text-[11px]">🎙️ AI Voice: OFF</span>
+        </button>
+
+        <!-- Studio RGB Neon Theme Switcher -->
+        <button id="btn-rgb-theme" onclick="cycleStudioRGBTheme()" title="Cycle Studio RGB Neon Theme"
+          class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-fuchsia-500/20 via-purple-500/20 to-cyan-500/20 hover:brightness-125 border border-fuchsia-400/45 text-xs font-semibold flex items-center gap-1.5 text-fuchsia-200 transition">
+          <span id="rgb-theme-dot" class="w-2.5 h-2.5 rounded-full bg-gradient-to-tr from-cyan-400 to-fuchsia-500 ring-1 ring-white/50"></span>
+          <span id="rgb-theme-label" class="text-[11px] hidden xl:inline">Aurora RGB</span>
+        </button>
+
+        <!-- Smart Desk Lamp Toggle -->
+        <button id="btn-lamp" onclick="toggleDeskLamp()" title="Toggle AI-Reactive Smart Desk Lamp"
+          class="px-2 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-xs font-medium flex items-center gap-1 text-amber-200 transition">
+          <span>💡</span>
+          <span id="lamp-status-text" class="hidden xl:inline text-[11px]">Lamp On</span>
+        </button>
+
+        <!-- 3D Hotspot Pins Toggle -->
+        <button id="btn-hotspots" onclick="toggleHotspots()" title="Toggle 3D Labels"
+          class="px-2 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-xs font-medium flex items-center gap-1 text-indigo-200 transition">
+          <span>📍</span>
+        </button>
+
+        <!-- Landscape / Portrait Switcher -->
+        <button id="btn-layout-toggle" onclick="cycleLayoutOrientation()" title="Switch Auto / Landscape / Portrait Layout"
+          class="px-2 sm:px-2.5 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/45 text-xs font-medium flex items-center gap-1 text-cyan-200 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z"/>
+          </svg>
+          <span id="layout-mode-label" class="text-[11px] hidden sm:inline">Auto</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== MAIN WORKSPACE SPLIT ==================== -->
+    <main id="workspace-split">
+      
+      <!-- ==================== LEFT / TOP: 3D DESKTOP & HANGING BILLS VIEWPORT ==================== -->
+      <section id="viewport-pane" class="relative bg-[#050816] overflow-hidden">
+        <div id="canvas-container"></div>
+
+        <!-- 3D Projected Component & Hanging Bill Hotspots -->
+        <div id="hotspots-layer" class="absolute inset-0 pointer-events-none overflow-hidden z-10"></div>
+
+        <!-- Top-Left Bus & AI Persona Telemetry Pill -->
+        <div class="absolute top-3 left-3 flex flex-wrap items-center gap-1.5 pointer-events-none z-20">
+          <div class="studio-glass px-3 py-1.5 rounded-xl text-[10px] font-mono text-slate-200 flex items-center gap-2 border-indigo-400/35">
+            <span class="text-cyan-400 font-bold">SPI:</span>40MHz
+            <span class="text-indigo-500/60">|</span>
+            <span class="text-amber-400 font-bold">UART:</span>115200
+            <span class="text-indigo-500/60">|</span>
+            <span class="text-emerald-400 font-bold">DVP:</span>24FPS
+            <span class="text-indigo-500/60">|</span>
+            <span id="hud-mode-badge" class="text-fuchsia-300 font-bold">TUTOR: STEP-BY-STEP</span>
+          </div>
+        </div>
+
+        <!-- Floating Hardware / Hanging Bill / Trophy Inspector Card -->
+        <div id="inspector-card" class="hidden absolute left-3 right-3 sm:right-auto sm:w-80 bottom-14 studio-glass rounded-2xl p-3.5 shadow-2xl border border-cyan-500/45 z-30 transition-all">
+          <div class="flex items-start justify-between gap-2 mb-1.5">
+            <div>
+              <span id="insp-badge" class="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300">HARDWARE</span>
+              <h3 id="insp-name" class="text-sm font-bold text-white mt-1">Component Title</h3>
+            </div>
+            <button onclick="closeInspector()" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <p id="insp-summary" class="text-xs text-slate-300 leading-relaxed mb-2.5"></p>
+          <div class="bg-obsidian-950/90 rounded-xl p-2.5 border border-slate-800/90">
+            <div id="insp-subhead" class="text-[10px] font-mono text-slate-400 mb-1">DETAILS & ELECTRICAL BUS:</div>
+            <div id="insp-pinout" class="text-[11px] font-mono text-amber-300 space-y-0.5"></div>
+          </div>
+        </div>
+
+        <!-- Bottom Camera View Presets Bar -->
+        <div class="absolute bottom-3 left-3 right-3 flex items-center justify-center z-20 pointer-events-none">
+          <div class="studio-glass p-1 rounded-2xl flex items-center gap-1 overflow-x-auto max-w-full pointer-events-auto shadow-2xl">
+            <button onclick="setCameraPreset('overview')" data-cam="overview"
+              class="cam-preset-btn active px-2.5 py-1.5 rounded-xl text-[11px] font-medium whitespace-nowrap bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition">
+              Full Studio
+            </button>
+            <button onclick="setCameraPreset('bills')" data-cam="bills"
+              class="cam-preset-btn px-2.5 py-1.5 rounded-xl text-[11px] font-medium whitespace-nowrap text-slate-300 hover:text-white hover:bg-slate-800/70 transition">
+              Hanging Bills
+            </button>
+            <button onclick="setCameraPreset('hardware')" data-cam="hardware"
+              class="cam-preset-btn px-2.5 py-1.5 rounded-xl text-[11px] font-medium whitespace-nowrap text-slate-300 hover:text-white hover:bg-slate-800/70 transition">
+              ESP32 & VC-02
+            </button>
+            <button onclick="setCameraPreset('ov7670')" data-cam="ov7670"
+              class="cam-preset-btn px-2.5 py-1.5 rounded-xl text-[11px] font-medium whitespace-nowrap text-slate-300 hover:text-white hover:bg-slate-800/70 transition">
+              OV7670 Scan
+            </button>
+            <button onclick="setCameraPreset('tft')" data-cam="tft"
+              class="cam-preset-btn px-2.5 py-1.5 rounded-xl text-[11px] font-medium whitespace-nowrap text-slate-300 hover:text-white hover:bg-slate-800/70 transition">
+              TFT Display
+            </button>
+            <button onclick="setCameraPreset('trophy')" data-cam="trophy"
+              class="cam-preset-btn px-2.5 py-1.5 rounded-xl text-[11px] font-medium whitespace-nowrap text-slate-300 hover:text-white hover:bg-slate-800/70 transition">
+              🏆 Trophy
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== RIGHT / BOTTOM: AI TUTOR CONTROL & QUIZ ARENA DOCK ==================== -->
+      <aside id="dock-pane" class="bg-gradient-to-b from-[#0b1124] via-[#0d142b] to-[#080d1d] flex flex-col overflow-hidden">
+        
+        <!-- 5-Mode TFT OS Switcher -->
+        <div class="grid grid-cols-5 border-b border-indigo-500/20 bg-[#070b18]/90 p-1.5 gap-1 shrink-0">
+          <button onclick="setTFTMode('HOME')" data-mode="HOME"
+            class="tft-mode-btn active py-2 px-1 rounded-xl text-[10.5px] font-bold flex flex-col items-center justify-center gap-0.5 bg-gradient-to-r from-cyan-500/25 to-blue-500/25 text-cyan-200 border border-cyan-400/50 shadow-sm shadow-cyan-500/20 transition">
+            <span>🏠</span>
+            <span>Home</span>
+          </button>
+          <button onclick="setTFTMode('VOICE')" data-mode="VOICE"
+            class="tft-mode-btn py-2 px-1 rounded-xl text-[10.5px] font-semibold flex flex-col items-center justify-center gap-0.5 text-slate-300 hover:text-amber-200 hover:bg-amber-500/15 transition">
+            <span>🎙️</span>
+            <span>Voice AI</span>
+          </button>
+          <button onclick="setTFTMode('OCR')" data-mode="OCR"
+            class="tft-mode-btn py-2 px-1 rounded-xl text-[10.5px] font-semibold flex flex-col items-center justify-center gap-0.5 text-slate-300 hover:text-emerald-200 hover:bg-emerald-500/15 transition">
+            <span>📷</span>
+            <span>Vision</span>
+          </button>
+          <button onclick="setTFTMode('QUIZ')" data-mode="QUIZ"
+            class="tft-mode-btn py-2 px-1 rounded-xl text-[10.5px] font-semibold flex flex-col items-center justify-center gap-0.5 text-slate-300 hover:text-amber-200 hover:bg-amber-500/15 transition">
+            <span>⚔️</span>
+            <span>Quiz Battle</span>
+          </button>
+          <button onclick="setTFTMode('TELEMETRY')" data-mode="TELEMETRY"
+            class="tft-mode-btn py-2 px-1 rounded-xl text-[10.5px] font-semibold flex flex-col items-center justify-center gap-0.5 text-slate-300 hover:text-fuchsia-200 hover:bg-fuchsia-500/15 transition">
+            <span>⚡</span>
+            <span>System</span>
+          </button>
+        </div>
+
+        <!-- Scrollable Dock Body -->
+        <div class="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">
+
+          <!-- 1. CONVERSATIONAL AI VOICE ASSISTANT & TEACHING STYLE CONSOLE -->
+          <div id="ai-voice-console" class="rounded-2xl p-3.5 bg-gradient-to-br from-emerald-950/85 via-cyan-950/80 to-indigo-950/85 border border-emerald-400/50 shadow-xl shadow-emerald-950/40 space-y-2.5 relative overflow-hidden">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <div id="ai-voice-orb" class="w-8 h-8 rounded-full bg-gradient-to-tr from-emerald-400 via-cyan-400 to-fuchsia-500 flex items-center justify-center shadow-md shadow-emerald-500/30 ring-2 ring-white/25 transition-transform">
+                  <span class="text-sm">🎙️</span>
+                </div>
+                <div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-xs font-extrabold text-white">AI Voice Conversational Tutor</span>
+                    <span id="ai-voice-state-pill" class="text-[9.5px] font-mono px-2 py-0.5 rounded-full bg-slate-900/90 text-emerald-300 border border-emerald-400/40">STANDBY</span>
+                  </div>
+                  <p id="ai-voice-subtitle" class="text-[10.5px] text-emerald-100/80">Activate AI Voice & ask any question — I speak answers aloud!</p>
+                </div>
+              </div>
+
+              <button id="btn-voice-listen-now" onclick="toggleAIVoiceMode()"
+                class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:brightness-110 active:scale-95 text-slate-950 font-extrabold text-[11px] shadow-md shadow-emerald-500/30 transition shrink-0">
+                <span id="btn-voice-listen-label">Activate AI Voice</span>
+              </button>
+            </div>
+
+            <!-- AI Teaching Style & Voice Personality Selectors -->
+            <div class="grid grid-cols-2 gap-1.5">
+              <div class="bg-[#050914]/80 rounded-xl px-2.5 py-1.5 border border-cyan-500/30 flex items-center justify-between">
+                <span class="text-[9.5px] font-mono text-cyan-300">STYLE:</span>
+                <select id="teaching-style-select" onchange="updateTeachingStyle()" aria-label="AI Teaching Style"
+                  class="bg-transparent text-white font-bold text-[10.5px] focus:outline-none text-right">
+                  <option value="steps" class="bg-slate-900">Step-by-Step Tutor</option>
+                  <option value="eli5" class="bg-slate-900">ELI5 (Simple & Fun)</option>
+                  <option value="socratic" class="bg-slate-900">Socratic Clue Mode</option>
+                  <option value="speed" class="bg-slate-900">Speed Exam Drill</option>
+                </select>
+              </div>
+              <div class="bg-[#050914]/80 rounded-xl px-2.5 py-1.5 border border-fuchsia-500/30 flex items-center justify-between">
+                <span class="text-[9.5px] font-mono text-fuchsia-300">VOICE:</span>
+                <select id="voice-profile-select" onchange="updateVoiceProfile()" aria-label="AI Voice Personality"
+                  class="bg-transparent text-white font-bold text-[10.5px] focus:outline-none text-right">
+                  <option value="mentor" class="bg-slate-900">Friendly Mentor</option>
+                  <option value="jarvis" class="bg-slate-900">British AI Butler</option>
+                  <option value="coach" class="bg-slate-900">Energetic Coach</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Live Transcript & Spoken Answer Box -->
+            <div class="bg-[#050914]/90 rounded-xl p-2.5 border border-emerald-500/30 space-y-1.5">
+              <div class="flex items-center justify-between text-[10px] font-mono">
+                <span class="text-cyan-300">YOU ASKED:</span>
+                <button onclick="replayLastVoiceAnswer()" title="Replay Last Spoken Answer"
+                  class="px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40 text-[9.5px] font-mono">
+                  🔊 Replay Answer
+                </button>
+              </div>
+              <div id="ai-voice-user-transcript" class="text-xs font-mono text-white bg-slate-900/75 rounded-lg px-2.5 py-1.5 border border-slate-800">
+                "Ready — turn on AI Voice or ask any math, science, or hardware question..."
+              </div>
+
+              <div class="text-[10px] font-mono text-emerald-300 pt-0.5">AI TUTOR SPOKEN RESPONSE:</div>
+              <div id="ai-voice-tutor-reply" class="text-xs text-emerald-100 leading-relaxed bg-emerald-950/35 rounded-lg px-2.5 py-1.5 border border-emerald-500/25">
+                Welcome to your 3D AI Home Tutor Studio! Ask me to solve equations, explain Ohm's Law, quiz you in the Battle Arena, or inspect the hanging 3D bills.
+              </div>
+            </div>
+
+            <!-- Ask Any Question Input Form -->
+            <form onsubmit="submitVoiceFallbackQuery(event)" class="flex gap-1.5">
+              <input id="voice-direct-input" type="text"
+                placeholder="Ask anything (e.g., solve 5x - 15 = 35, derivative of 4x^3, 128 * 16)..."
+                class="flex-1 bg-[#050914] border border-emerald-400/40 rounded-xl px-2.5 py-1.5 text-xs text-white placeholder-emerald-200/40 focus:outline-none focus:border-emerald-400 transition" />
+              <button type="submit"
+                class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-cyan-400 hover:brightness-110 text-slate-950 font-extrabold text-[11px] transition shrink-0">
+                Speak Answer
+              </button>
+            </form>
+
+            <!-- Quick Sample Voice Question Chips -->
+            <div class="flex flex-wrap gap-1">
+              <button type="button" onclick="handleConversationalAIQuestion('Solve 5x - 15 = 35')"
+                class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/35 transition">
+                "Solve 5x - 15 = 35"
+              </button>
+              <button type="button" onclick="handleConversationalAIQuestion('What is the derivative of 4x^3?')"
+                class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/30 text-amber-200 border border-amber-400/35 transition">
+                "Derivative of 4x³?"
+              </button>
+              <button type="button" onclick="handleConversationalAIQuestion('What is the voltage if I = 3A and R = 12 ohms?')"
+                class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/35 transition">
+                "Voltage if I=3A, R=12Ω?"
+              </button>
+              <button type="button" onclick="handleConversationalAIQuestion('What is the total cost on the hanging BOM bill?')"
+                class="text-[10px] font-mono px-2 py-0.5 rounded-md bg-fuchsia-500/15 hover:bg-fuchsia-500/30 text-fuchsia-200 border border-fuchsia-400/35 transition">
+                "BOM Bill Total?"
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. INTERACTIVE AI QUIZ BATTLE ARENA (GAMIFIED XP + 3D TROPHY + CONFETTI) -->
+          <div class="rounded-2xl p-3.5 bg-gradient-to-br from-amber-950/75 via-fuchsia-950/65 to-indigo-950/80 border border-amber-400/45 shadow-xl space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs">⚔️</span>
+                  <span class="text-[10.5px] font-mono font-bold uppercase tracking-wider text-amber-300">AI Quiz Battle Arena • +50 XP</span>
+                </div>
+                <h3 id="quiz-question-text" class="text-xs sm:text-sm font-extrabold text-white mt-0.5">What is the first derivative of f(x) = 3x² + 4x?</h3>
+              </div>
+              <button onclick="nextQuizChallenge(true)"
+                class="px-2.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 font-bold text-[10.5px] transition shrink-0">
+                Next Q ↻
+              </button>
+            </div>
+
+            <div id="quiz-options-grid" class="grid grid-cols-2 gap-1.5">
+              <!-- Populated dynamically by renderQuizArena() -->
+            </div>
+
+            <div class="flex items-center justify-between text-[10px] font-mono text-amber-200/80 pt-0.5">
+              <span id="quiz-feedback-bar">Pick an option or speak the answer!</span>
+              <span id="trophy-rank-label" class="text-fuchsia-300 font-bold">RANK: BRONZE SCHOLAR</span>
+            </div>
+          </div>
+
+          <!-- 3. ZERO-TO-ANSWER LIVE PIPELINE (SEE -> SPEAK -> THINK -> TELL) -->
+          <div class="rounded-2xl p-3.5 bg-gradient-to-br from-cyan-950/80 via-indigo-950/75 to-fuchsia-950/75 border border-cyan-400/45 shadow-xl space-y-2.5 relative overflow-hidden">
+            <div class="absolute top-0 left-0 right-0 h-1 aurora-progress-bar opacity-85"></div>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <div>
+                <div class="text-[10px] font-mono font-bold uppercase tracking-wider text-cyan-300">Hardware Vision-to-Voice Pipeline</div>
+                <h2 class="text-xs font-extrabold text-white">See (OV7670) → Speak (VC-02) → Tell Answer</h2>
+              </div>
+              <button onclick="startSeeSpeakTellPipeline()"
+                class="px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-400 via-emerald-400 to-amber-300 hover:brightness-110 active:scale-95 text-slate-950 font-extrabold text-xs shadow-lg shadow-emerald-500/30 flex items-center gap-1 transition shrink-0">
+                <span>▶</span>
+                <span>Run Pipeline</span>
+              </button>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1.5">
+              <div id="pipe-stage-1" class="pipe-stage-box rounded-xl p-2 bg-[#080e1f]/90 border border-cyan-500/30 text-center transition-all">
+                <div class="text-[9.5px] font-mono text-cyan-200/75">01 • SEE</div>
+                <div class="text-[11px] font-extrabold text-cyan-300">OV7670</div>
+                <div id="pipe-status-1" class="text-[9px] font-mono text-slate-400 truncate">Idle</div>
+              </div>
+              <div id="pipe-stage-2" class="pipe-stage-box rounded-xl p-2 bg-[#080e1f]/90 border border-emerald-500/30 text-center transition-all">
+                <div class="text-[9.5px] font-mono text-emerald-200/75">02 • SPEAK</div>
+                <div class="text-[11px] font-extrabold text-emerald-300">VC-02</div>
+                <div id="pipe-status-2" class="text-[9px] font-mono text-slate-400 truncate">Idle</div>
+              </div>
+              <div id="pipe-stage-3" class="pipe-stage-box rounded-xl p-2 bg-[#080e1f]/90 border border-amber-500/30 text-center transition-all">
+                <div class="text-[9.5px] font-mono text-amber-200/75">03 • THINK</div>
+                <div class="text-[11px] font-extrabold text-amber-300">ESP32-S3</div>
+                <div id="pipe-status-3" class="text-[9px] font-mono text-slate-400 truncate">Idle</div>
+              </div>
+              <div id="pipe-stage-4" class="pipe-stage-box rounded-xl p-2 bg-[#080e1f]/90 border border-fuchsia-500/30 text-center transition-all">
+                <div class="text-[9.5px] font-mono text-fuchsia-200/75">04 • TELL</div>
+                <div class="text-[11px] font-extrabold text-fuchsia-300">2.8" TFT</div>
+                <div id="pipe-status-4" class="text-[9px] font-mono text-slate-400 truncate">Idle</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. LIVE 2.8" SPI TFT DISPLAY MIRROR -->
+          <div class="rounded-2xl overflow-hidden border border-cyan-400/45 bg-[#050914] shadow-xl">
+            <div class="bg-gradient-to-r from-[#0e1730] via-[#131f40] to-[#1a163b] px-3 py-1.5 flex items-center justify-between border-b border-indigo-500/25">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+                <span class="text-[10.5px] font-mono font-bold text-cyan-100">2.8" ILI9341 SPI TFT (320×240 LIVE MIRROR)</span>
+              </div>
+              <button onclick="setCameraPreset('tft')" class="text-[10px] font-mono font-semibold text-fuchsia-300 hover:text-fuchsia-200">Zoom 3D ↗</button>
+            </div>
+            <div class="relative aspect-[4/3] w-full bg-[#040811] flex items-center justify-center overflow-hidden">
+              <canvas id="tft-mirror-canvas" width="480" height="360" class="w-full h-full object-contain"></canvas>
+              <div class="absolute inset-0 tft-lcd-grid pointer-events-none opacity-35"></div>
+            </div>
+          </div>
+
+          <!-- 5. SWAPPABLE 3D DESK STUDY FLASHCARDS + CUSTOM CARD CREATOR -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-200/85">3D Desk Flashcards (OV7670 Target)</span>
+              <div class="flex items-center gap-1.5">
+                <button onclick="toggleCustomCardCreator()" class="text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded-lg bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-400/45 hover:brightness-125 transition">
+                  + Custom Card
+                </button>
+                <button onclick="triggerOV7670Scan()" class="text-[10.5px] font-mono font-semibold px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-200 border border-emerald-400/45 hover:brightness-125 transition">
+                  Scan Card
+                </button>
+              </div>
+            </div>
+
+            <!-- Collapsible Custom 3D Flashcard Creator -->
+            <form id="custom-card-form" onsubmit="createCustom3DFlashcard(event)" class="hidden studio-card rounded-xl p-2.5 space-y-2 border-fuchsia-400/45">
+              <div class="text-[10.5px] font-mono font-bold text-fuchsia-300">CREATE YOUR OWN 3D DESK FLASHCARD:</div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <input id="cc-subject" type="text" placeholder="Subject (e.g., ALGEBRA)" required
+                  class="bg-[#050914] border border-slate-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-fuchsia-400" />
+                <input id="cc-equation" type="text" placeholder="Problem (e.g., 2x + 8 = 20)" required
+                  class="bg-[#050914] border border-slate-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-fuchsia-400" />
+              </div>
+              <div class="flex gap-1.5">
+                <input id="cc-answer" type="text" placeholder="Solution (e.g., x = 6)" required
+                  class="flex-1 bg-[#050914] border border-slate-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-none focus:border-fuchsia-400" />
+                <button type="submit" class="px-3 py-1 rounded-lg bg-gradient-to-r from-fuchsia-500 to-cyan-500 text-white font-bold text-xs">
+                  Place on 3D Desk
+                </button>
+              </div>
+            </form>
+
+            <div id="flashcards-grid" class="grid grid-cols-2 gap-2">
+              <button onclick="selectStudyCard('calculus')" id="card-calculus"
+                class="card-selector studio-card p-2.5 rounded-xl text-left border-cyan-400/70 bg-gradient-to-br from-cyan-900/45 to-blue-950/60">
+                <div class="flex items-center justify-between text-[10px] font-mono">
+                  <span class="px-1.5 py-0.5 rounded bg-cyan-500/25 text-cyan-200 font-bold">CALCULUS</span>
+                  <span class="text-cyan-300/75">CARD 01</span>
+                </div>
+                <div class="font-mono font-bold text-xs text-white mt-1.5">d/dx (3x² + 4x)</div>
+                <div class="text-[10px] text-cyan-100/70 truncate">Power rule derivative</div>
+              </button>
+
+              <button onclick="selectStudyCard('physics')" id="card-physics"
+                class="card-selector studio-card p-2.5 rounded-xl text-left">
+                <div class="flex items-center justify-between text-[10px] font-mono">
+                  <span class="px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-200 font-bold">PHYSICS</span>
+                  <span class="text-amber-300/75">CARD 02</span>
+                </div>
+                <div class="font-mono font-bold text-xs text-white mt-1.5">V = 12V, R = 4Ω</div>
+                <div class="text-[10px] text-slate-300/80 truncate">Ohm's Law circuit current</div>
+              </button>
+
+              <button onclick="selectStudyCard('chemistry')" id="card-chemistry"
+                class="card-selector studio-card p-2.5 rounded-xl text-left">
+                <div class="flex items-center justify-between text-[10px] font-mono">
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-200 font-bold">CHEMISTRY</span>
+                  <span class="text-emerald-300/75">CARD 03</span>
+                </div>
+                <div class="font-mono font-bold text-xs text-white mt-1.5">2H₂ + O₂ → 2H₂O</div>
+                <div class="text-[10px] text-slate-300/80 truncate">Stoichiometry & molar mass</div>
+              </button>
+
+              <button onclick="selectStudyCard('geometry')" id="card-geometry"
+                class="card-selector studio-card p-2.5 rounded-xl text-left">
+                <div class="flex items-center justify-between text-[10px] font-mono">
+                  <span class="px-1.5 py-0.5 rounded bg-fuchsia-500/25 text-fuchsia-200 font-bold">GEOMETRY</span>
+                  <span class="text-fuchsia-300/75">CARD 04</span>
+                </div>
+                <div class="font-mono font-bold text-xs text-white mt-1.5">Circle r = 5 cm</div>
+                <div class="text-[10px] text-slate-300/80 truncate">Area & circumference</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- 6. HANGING 3D BILLS & WALL NOTES QUICK INSPECTOR -->
+          <div class="studio-card rounded-2xl p-3 space-y-2 border-fuchsia-400/25">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-fuchsia-100">3D Hanging Bills & Studio Wall Notes</span>
+              <button onclick="triggerGentleBreeze()" class="text-[10.5px] font-mono font-semibold px-2.5 py-0.5 rounded-lg bg-gradient-to-r from-cyan-500/25 to-fuchsia-500/25 text-cyan-200 border border-cyan-400/40 hover:brightness-125 transition">
+                🌬️ Breeze Gust
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+              <button onclick="openModuleInspector('bill_bom')" class="bg-gradient-to-br from-amber-500/15 to-orange-950/40 hover:brightness-125 border border-amber-400/35 rounded-xl p-2 text-left transition">
+                <div class="font-bold text-amber-200">🧾 Hardware BOM Bill</div>
+                <div class="text-[10px] text-amber-100/75 truncate">Total Build: ₹1,890 • PAID</div>
+              </button>
+              <button onclick="openModuleInspector('bill_calculus')" class="bg-gradient-to-br from-cyan-500/15 to-blue-950/40 hover:brightness-125 border border-cyan-400/35 rounded-xl p-2 text-left transition">
+                <div class="font-bold text-cyan-200">📐 Calculus Cheat Sheet</div>
+                <div class="text-[10px] text-cyan-100/75 truncate">Derivatives & Integrals</div>
+              </button>
+              <button onclick="openModuleInspector('bill_power')" class="bg-gradient-to-br from-emerald-500/15 to-teal-950/40 hover:brightness-125 border border-emerald-400/35 rounded-xl p-2 text-left transition">
+                <div class="font-bold text-emerald-200">⚡ Power & Pin Receipt</div>
+                <div class="text-[10px] text-emerald-100/75 truncate">5V 2A • 380mA Peak Load</div>
+              </button>
+              <button onclick="openModuleInspector('bill_schedule')" class="bg-gradient-to-br from-fuchsia-500/15 to-purple-950/40 hover:brightness-125 border border-fuchsia-400/35 rounded-xl p-2 text-left transition">
+                <div class="font-bold text-fuchsia-200">📌 Study Sprint Sticky</div>
+                <div class="text-[10px] text-fuchsia-100/75 truncate">Daily Goals & Checklist</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- 7. VC-02 SPECTRUM & ESP32-S3 SERIAL BUS MONITOR -->
+          <div class="studio-card rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-white">ESP32-S3 Serial & VC-02 Acoustic Bus</span>
+              <span id="uart-packet-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-amber-300">UART: AA 55 01 FF</span>
+            </div>
+            <div class="bg-[#060916] rounded-xl border border-indigo-500/25 p-1">
+              <canvas id="vc02-spectrum-canvas" width="380" height="32" class="w-full h-6"></canvas>
+            </div>
+            <div id="esp-serial-log" class="bg-obsidian-950 border border-slate-800/90 rounded-xl p-2 h-24 overflow-y-auto font-mono text-[10px] leading-relaxed text-slate-300 space-y-0.5">
+            </div>
+          </div>
+
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Non-blocking Toast Banner -->
+  <div id="studio-toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div class="studio-glass px-4 py-2 rounded-full border border-cyan-400/45 shadow-2xl text-xs font-semibold text-cyan-200 flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+      <span id="studio-toast-msg">Ready</span>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CURRICULUM FLASHCARDS, QUIZ BANK & AI STUDIO STATE
+    // =========================================================================
+    const STUDY_CARDS = {
+      calculus: {
+        id: 'calculus',
+        subject: 'CALCULUS • DERIVATIVES',
+        equation: 'd/dx (3x² + 4x)',
+        cardHeader: 'CALCULUS FLASHCARD #01',
+        cardPrompt: 'Find the first derivative f′(x)',
+        answer: 'f′(x) = 6x + 4',
+        summary: 'Apply the power rule d/dx(xⁿ) = n·xⁿ⁻¹ to each term: 3(2x) + 4(1) = 6x + 4.',
+        eli5: 'Imagine the exponent 2 jumps down in front to multiply the 3 (making 6), and shrinks by 1 to become x. And 4x just becomes 4!',
+        socratic: 'Hint: Look at 3x² first. If you bring the exponent 2 down to multiply 3, what coefficient do you get?',
+        steps: [
+          '1. Function: f(x) = 3x² + 4x',
+          '2. Power Rule on 3x² → 3 · 2x²⁻¹ = 6x',
+          '3. Linear Rule on 4x → 4 · 1 = 4',
+          '4. Final Derivative: f′(x) = 6x + 4'
+        ]
+      },
+      physics: {
+        id: 'physics',
+        subject: 'PHYSICS • OHM’S LAW',
+        equation: 'V = 12V, R = 4Ω → I = ?',
+        cardHeader: 'PHYSICS FLASHCARD #02',
+        cardPrompt: 'Calculate circuit current (I)',
+        answer: 'I = 3.0 Amperes (A)',
+        summary: 'By Ohm’s Law I = V / R: Current I = 12 Volts / 4 Ohms = 3.0 Amps.',
+        eli5: 'Voltage is the push (12V) and Resistance is the narrow pipe (4Ω). Divide push by resistance (12 ÷ 4) to get 3 Amps of flow!',
+        socratic: 'Hint: Ohm’s Law says V = I × R. To solve for current I, should you multiply or divide V by R?',
+        steps: [
+          '1. Governing Law: V = I × R',
+          '2. Isolate Current: I = V / R',
+          '3. Substitute: I = 12V / 4Ω = 3.0A',
+          '4. Thermal Power: P = V·I = 36 Watts'
+        ]
+      },
+      chemistry: {
+        id: 'chemistry',
+        subject: 'CHEMISTRY • STOICHIOMETRY',
+        equation: '2H₂ + O₂ → 2H₂O',
+        cardHeader: 'CHEMISTRY FLASHCARD #03',
+        cardPrompt: 'Balance & find molar water yield',
+        answer: '2 mol H₂O (36.03 g)',
+        summary: '2 moles of diatomic hydrogen react with 1 mole of oxygen to yield 2 moles of water.',
+        eli5: 'Two pairs of Hydrogen buddies team up with one pair of Oxygen buddies to build two water molecules weighing 36.03 grams!',
+        socratic: 'Hint: Each water molecule (H₂O) weighs about 18.015 grams. How much do 2 moles of water weigh together?',
+        steps: [
+          '1. Reactants: 2 H₂ (4.03g) + 1 O₂ (32.00g)',
+          '2. Conservation of Mass: 36.03g total',
+          '3. Molar Mass of H₂O = 18.015 g/mol',
+          '4. Product: 2 moles H₂O = 36.03g'
+        ]
+      },
+      geometry: {
+        id: 'geometry',
+        subject: 'GEOMETRY • CIRCLES',
+        equation: 'Circle r = 5 cm → Area = ?',
+        cardHeader: 'GEOMETRY FLASHCARD #04',
+        cardPrompt: 'Compute Area (πr²) & Circumference',
+        answer: 'Area = 25π ≈ 78.54 cm²',
+        summary: 'Using Area = πr² with radius r = 5 cm gives 25π ≈ 78.54 cm², and Circumference = 10π ≈ 31.42 cm.',
+        eli5: 'Square the radius first (5 × 5 = 25), then multiply by Pi (3.1416) to fill the whole circle with 78.54 square centimeters!',
+        socratic: 'Hint: Start with Area = π × r². If r = 5, what is r² before multiplying by π?',
+        steps: [
+          '1. Area Formula: A = π · r²',
+          '2. Substitute r = 5: A = π · (5)² = 25π',
+          '3. Decimal Approximation: 25 × 3.1416 = 78.54 cm²',
+          '4. Circumference: C = 2πr = 10π ≈ 31.42 cm'
+        ]
+      }
+    };
+
+    const QUIZ_BANK = [
+      {
+        q: 'What is the first derivative of f(x) = 3x² + 4x?',
+        options: ['6x + 4', '3x + 4', '6x² + 4', '3x³ + 2x²'],
+        correctIdx: 0,
+        explain: 'Power rule gives 3(2x) + 4 = 6x + 4!'
+      },
+      {
+        q: 'If Voltage V = 12V and Resistance R = 4Ω, what is Current I?',
+        options: ['48 Amps', '3.0 Amps', '0.33 Amps', '8.0 Amps'],
+        correctIdx: 1,
+        explain: 'By Ohm’s Law, I = V / R = 12V / 4Ω = 3.0 Amps!'
+      },
+      {
+        q: 'Which bus connects the VC-02 offline voice module to ESP32-S3?',
+        options: ['HDMI 2.1', 'UART @ 115200 bps', 'PCIe Gen4', 'VGA Analog'],
+        correctIdx: 1,
+        explain: 'VC-02 sends hex wake-word packets to ESP32-S3 over UART at 115,200 baud!'
+      },
+      {
+        q: 'What is the total component cost on the hanging Hardware BOM Bill?',
+        options: ['₹1,250', '₹1,890', '₹2,490', '₹990'],
+        correctIdx: 1,
+        explain: 'The hanging BOM bill totals ₹1,890 for the ESP32-S3, VC-02, OV7670, and TFT!'
+      },
+      {
+        q: 'What is the area of a circle with radius r = 5 cm?',
+        options: ['10π cm²', '25π cm²', '5π cm²', '50π cm²'],
+        correctIdx: 1,
+        explain: 'Area = πr² = π(5²) = 25π ≈ 78.54 cm²!'
+      },
+      {
+        q: 'What resolution & frame rate does the OV7670 camera stream via DVP?',
+        options: ['4K @ 120fps', 'QVGA 320×240 @ 24fps', '1080p @ 60fps', '720p @ 15fps'],
+        correctIdx: 1,
+        explain: 'OV7670 streams QVGA RGB565 frames at 24 FPS into ESP32-S3 Octal PSRAM!'
+      }
+    ];
+
+    const STUDIO_RGB_THEMES = [
+      { name: 'Aurora RGB',   stripHex: 0x22d3ee, rimHex: 0xc084fc, bgHex: 0x070b1a, fogHex: 0x070b1a },
+      { name: 'Cyber Sunset', stripHex: 0xf43f5e, rimHex: 0xf59e0b, bgHex: 0x130818, fogHex: 0x130818 },
+      { name: 'Emerald Mint', stripHex: 0x10b981, rimHex: 0x38bdf8, bgHex: 0x051412, fogHex: 0x051412 },
+      { name: 'Royal Gold',   stripHex: 0xfbbf24, rimHex: 0x818cf8, bgHex: 0x0d0b1a, fogHex: 0x0d0b1a }
+    ];
+
+    const state = {
+      currentCard: 'calculus',
+      tftMode: 'HOME', // 'HOME', 'VOICE', 'OCR', 'QUIZ', 'TELEMETRY'
+      tutorSubMode: 'SOLVE', // 'SOLVE', 'STEPS', 'CUSTOM'
+      teachingStyle: 'steps', // 'steps', 'eli5', 'socratic', 'speed'
+      voiceProfile: 'mentor', // 'mentor', 'jarvis', 'coach'
+      customQuestion: '',
+      customAnswer: '',
+      ttsEnabled: true,
+      hotspotsVisible: true,
+      lampOn: true,
+      rgbThemeIndex: 0,
+      layoutOverride: 'auto',
+      scanBeamIntensity: 0,
+      voiceWaveIntensity: 0,
+      breezeImpulse: 0.25,
+      liveMicActive: false,
+      aiVoiceModeActive: false,
+      lastSpokenAnswer: 'Welcome to your 3D AI Home Tutor Studio! Ask me to solve equations, explain Ohm’s Law, quiz you in the Battle Arena, or inspect the hanging 3D bills.',
+      pipelineStage: 0,
+      pipelineSpokenPrompt: 'Explain this step-by-step',
+      pipelineSpeaking: false,
+      xp: 120,
+      streak: 3,
+      quizIndex: 0,
+      quizAnswered: false,
+      quizLastCorrect: null,
+      trophySpinBoost: 0,
+      cardFlipProgress: 1
+    };
+
+    // =========================================================================
+    // 2. THREE.JS 3D DESKTOP + HANGING BILLS + TROPHY & CONFETTI STUDIO
+    // =========================================================================
+    let scene, camera, renderer, controls;
+    let deskLampLight, deskLampBulbMat, deskLampShadeMat;
+    let neonStripMat, neonBackLight, rimLightObj;
+    let tftCanvas, tftCtx, tftTexture;
+    let cardCanvas, cardCtx, cardTexture, deskCardMesh;
+    let espRgbLedMat, vc02LedMat, ovScanBeamMat, ovReticleMat;
+    let trophyGroup, trophyCrystalMat, trophyRingMesh;
+    let confettiParticles = [];
+    let dataBusLines = [];
+    let voiceWaveRings = [];
+    let hangingBills = [];
+    let hotspotNodes = [];
+    let cameraLerp = null;
+    let raycaster, pointerVec;
+    let hoveredMesh = null;
+
+    const CAM_VIEWS = {
+      overview: { pos: [0.1, 5.35, 8.6], target: [0.0, 1.45, -0.35] },
+      bills:    { pos: [0.0, 3.25, 3.6], target: [0.0, 2.75, -2.1] },
+      hardware: { pos: [-0.2, 3.1, 3.3], target: [-0.2, 0.55, 0.25] },
+      ov7670:   { pos: [2.25, 3.3, 3.85], target: [1.1, 0.85, 1.65] },
+      tft:      { pos: [-1.35, 2.55, 2.4], target: [-1.35, 1.65, -0.55] },
+      trophy:   { pos: [-2.75, 2.35, 3.3], target: [-2.85, 0.95, 1.45] }
+    };
+
+    function init3DWorkstation() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x070b1a);
+      scene.fog = new THREE.FogExp2(0x070b1a, 0.02);
+
+      camera = new THREE.PerspectiveCamera(39, container.clientWidth / Math.max(container.clientHeight, 1), 0.1, 100);
+      camera.position.set(...CAM_VIEWS.overview.pos);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.24;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.target.set(...CAM_VIEWS.overview.target);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.minDistance = 2.0;
+      controls.maxDistance = 15.0;
+      controls.maxPolarAngle = Math.PI / 2 - 0.02;
+
+      setupStudioLights();
+      buildWalnutDeskAndMat();
+      buildStudioBackWallAndPegboard();
+      buildHanging3DBillsAndTwine();
+      buildArchitectDeskLamp();
+      buildAchievementTrophyAndConfetti();
+      buildCarrierMotherboard();
+      buildESP32S3Module();
+      buildVC02VoiceModule();
+      buildOV7670CameraArm();
+      buildSPITFTDisplay();
+      buildStudyNotebookCard();
+      buildDupontWireHarness();
+
+      raycaster = new THREE.Raycaster();
+      pointerVec = new THREE.Vector2();
+      setup3DPointerInteractions();
+
+      window.addEventListener('resize', handleResize);
+      window.addEventListener('orientationchange', () => setTimeout(handleResize, 150));
+    }
+
+    function setupStudioLights() {
+      scene.add(new THREE.AmbientLight(0xe0e7ff, 0.54));
+
+      const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.12);
+      keyLight.position.set(4.5, 9.2, 6.2);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 26;
+      const d = 7.2;
+      keyLight.shadow.camera.left = -d;
+      keyLight.shadow.camera.right = d;
+      keyLight.shadow.camera.top = d;
+      keyLight.shadow.camera.bottom = -d;
+      keyLight.shadow.bias = -0.0004;
+      scene.add(keyLight);
+
+      deskLampLight = new THREE.PointLight(0xffedd5, 1.45, 13, 1.45);
+      deskLampLight.position.set(-3.1, 3.6, -0.4);
+      deskLampLight.castShadow = true;
+      scene.add(deskLampLight);
+
+      rimLightObj = new THREE.DirectionalLight(0xc084fc, 0.8);
+      rimLightObj.position.set(6.2, 4.8, -4.5);
+      scene.add(rimLightObj);
+
+      const cyanFill = new THREE.DirectionalLight(0x22d3ee, 0.48);
+      cyanFill.position.set(-6.0, 3.8, 4.0);
+      scene.add(cyanFill);
+
+      neonBackLight = new THREE.PointLight(0x22d3ee, 1.15, 10, 1.5);
+      neonBackLight.position.set(0, 3.3, -2.0);
+      scene.add(neonBackLight);
+
+      const tftGlow = new THREE.PointLight(0x22d3ee, 0.65, 4.2);
+      tftGlow.position.set(-1.35, 1.75, 0.35);
+      scene.add(tftGlow);
+    }
+
+    function createWalnutTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#3b2114';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let y = 0; y < 512; y += 2) {
+        const wave = Math.sin(y * 0.04) * 14;
+        ctx.fillStyle = y % 6 === 0 ? 'rgba(28, 14, 8, 0.38)' : 'rgba(88, 50, 30, 0.32)';
+        ctx.fillRect(0, y, 512, 2);
+        ctx.fillStyle = 'rgba(130, 76, 44, 0.18)';
+        ctx.fillRect((y * 3 + wave) % 512, y, 150, 1.5);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 4);
+      return tex;
+    }
+
+    function createPCBTexture(bgHex, traceHex, silkText) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.strokeStyle = traceHex;
+      ctx.lineWidth = 3;
+      for (let i = 28; i < 485; i += 26) {
+        ctx.beginPath();
+        ctx.moveTo(18, i);
+        ctx.lineTo(175, i);
+        ctx.lineTo(215, i + 18);
+        ctx.lineTo(494, i + 18);
+        ctx.stroke();
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(175, i, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (silkText) {
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.9)';
+        ctx.font = 'bold 22px monospace';
+        ctx.fillText(silkText, 24, 480);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function createICMarkingTexture(line1, line2) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, 256, 128);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(4, 4, 248, 120);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 26px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(line1, 128, 54);
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '18px monospace';
+      ctx.fillText(line2, 128, 92);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function buildWalnutDeskAndMat() {
+      const desk = new THREE.Mesh(
+        new THREE.PlaneGeometry(36, 36),
+        new THREE.MeshStandardMaterial({ map: createWalnutTexture(), roughness: 0.56, metalness: 0.1 })
+      );
+      desk.rotation.x = -Math.PI / 2;
+      desk.receiveShadow = true;
+      scene.add(desk);
+
+      const matCanvas = document.createElement('canvas');
+      matCanvas.width = 512;
+      matCanvas.height = 512;
+      const mCtx = matCanvas.getContext('2d');
+      const mGrad = mCtx.createLinearGradient(0, 0, 512, 512);
+      mGrad.addColorStop(0, '#0b132b');
+      mGrad.addColorStop(0.5, '#121938');
+      mGrad.addColorStop(1, '#1a1233');
+      mCtx.fillStyle = mGrad;
+      mCtx.fillRect(0, 0, 512, 512);
+
+      const gridColors = ['rgba(34, 211, 238, 0.15)', 'rgba(232, 121, 249, 0.12)', 'rgba(52, 211, 153, 0.12)'];
+      mCtx.lineWidth = 1.2;
+      for (let i = 0; i <= 512; i += 32) {
+        mCtx.strokeStyle = gridColors[(i / 32) % gridColors.length];
+        mCtx.beginPath(); mCtx.moveTo(i, 0); mCtx.lineTo(i, 512); mCtx.stroke();
+        mCtx.beginPath(); mCtx.moveTo(0, i); mCtx.lineTo(512, i); mCtx.stroke();
+      }
+      const matTex = new THREE.CanvasTexture(matCanvas);
+      matTex.wrapS = matTex.wrapT = THREE.RepeatWrapping;
+      matTex.repeat.set(3, 2);
+
+      const workmat = new THREE.Mesh(
+        new THREE.BoxGeometry(8.2, 0.035, 5.2),
+        new THREE.MeshStandardMaterial({ map: matTex, roughness: 0.78 })
+      );
+      workmat.position.set(0, 0.018, 0.45);
+      workmat.receiveShadow = true;
+      scene.add(workmat);
+
+      const border = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(8.2, 0.035, 5.2)),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 })
+      );
+      workmat.add(border);
+    }
+
+    function buildStudioBackWallAndPegboard() {
+      const wall = new THREE.Mesh(
+        new THREE.PlaneGeometry(36, 16),
+        new THREE.MeshStandardMaterial({ color: 0x0d1326, roughness: 0.85 })
+      );
+      wall.position.set(0, 7.5, -2.55);
+      wall.receiveShadow = true;
+      scene.add(wall);
+
+      const pegCanvas = document.createElement('canvas');
+      pegCanvas.width = 512;
+      pegCanvas.height = 256;
+      const pCtx = pegCanvas.getContext('2d');
+      const pGrad = pCtx.createLinearGradient(0, 0, 512, 256);
+      pGrad.addColorStop(0, '#4a2c18');
+      pGrad.addColorStop(0.5, '#59361e');
+      pGrad.addColorStop(1, '#3f2414');
+      pCtx.fillStyle = pGrad;
+      pCtx.fillRect(0, 0, 512, 256);
+
+      pCtx.fillStyle = '#1f1108';
+      for (let x = 24; x < 500; x += 28) {
+        for (let y = 24; y < 240; y += 28) {
+          pCtx.beginPath();
+          pCtx.arc(x, y, 3.2, 0, Math.PI * 2);
+          pCtx.fill();
+        }
+      }
+      const pegTex = new THREE.CanvasTexture(pegCanvas);
+
+      const pegboard = new THREE.Mesh(
+        new THREE.BoxGeometry(8.6, 3.2, 0.12),
+        new THREE.MeshStandardMaterial({ map: pegTex, roughness: 0.68 })
+      );
+      pegboard.position.set(0, 2.75, -2.45);
+      pegboard.receiveShadow = true;
+      pegboard.castShadow = true;
+      scene.add(pegboard);
+
+      neonStripMat = new THREE.MeshStandardMaterial({
+        color: 0x22d3ee,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 2.8,
+        roughness: 0.2
+      });
+      const neonBar = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.06, 0.06), neonStripMat);
+      neonBar.position.set(0, 4.38, -2.42);
+      scene.add(neonBar);
+
+      const postMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.88, roughness: 0.22 });
+      [-4.05, 4.05].forEach(xPos => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 14), postMat);
+        post.rotation.x = Math.PI / 2;
+        post.position.set(xPos, 3.85, -2.25);
+        post.castShadow = true;
+        scene.add(post);
+      });
+    }
+
+    function createHangingBillTexture(spec) {
+      const c = document.createElement('canvas');
+      c.width = 420;
+      c.height = 560;
+      const ctx = c.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 420, 560);
+      grad.addColorStop(0, spec.bgTop);
+      grad.addColorStop(0.5, spec.bgMid);
+      grad.addColorStop(1, spec.bgBot);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 420, 560);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.05)';
+      ctx.fillRect(0, 185, 420, 3);
+      ctx.fillRect(0, 375, 420, 3);
+
+      ctx.strokeStyle = spec.accent;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(16, 16, 388, 528);
+
+      ctx.fillStyle = spec.accent;
+      ctx.fillRect(16, 16, 388, 62);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 21px monospace';
+      ctx.fillText(spec.header, 30, 54);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(spec.subhead, 30, 104);
+
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(30, 118); ctx.lineTo(390, 118); ctx.stroke();
+      ctx.setLineDash([]);
+
+      let y = 152;
+      spec.rows.forEach(row => {
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 17px monospace';
+        ctx.fillText(row.left, 30, y);
+
+        if (row.right) {
+          ctx.fillStyle = spec.accent;
+          ctx.textAlign = 'right';
+          ctx.fillText(row.right, 390, y);
+          ctx.textAlign = 'left';
+        }
+        y += 38;
+      });
+
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(30, 412); ctx.lineTo(390, 412); ctx.stroke();
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 21px monospace';
+      ctx.fillText(spec.footerTitle, 30, 448);
+
+      ctx.save();
+      ctx.translate(290, 495);
+      ctx.rotate(-0.18);
+      ctx.strokeStyle = spec.stampColor;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(-82, -24, 164, 44);
+      ctx.fillStyle = spec.stampColor;
+      ctx.font = 'bold 20px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(spec.stampText, 0, 6);
+      ctx.restore();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function buildHanging3DBillsAndTwine() {
+      const twineCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-4.05, 3.85, -2.14),
+        new THREE.Vector3(-2.0,  3.74, -2.14),
+        new THREE.Vector3(0.0,   3.70, -2.14),
+        new THREE.Vector3(2.0,   3.74, -2.14),
+        new THREE.Vector3(4.05,  3.85, -2.14)
+      ]);
+      const twineMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(twineCurve, 48, 0.016, 8, false),
+        new THREE.MeshStandardMaterial({ color: 0xd6b88d, roughness: 0.85 })
+      );
+      twineMesh.castShadow = true;
+      scene.add(twineMesh);
+
+      const billSpecs = [
+        {
+          id: 'bill_bom',
+          pinLabel: '🧾 BOM Bill',
+          dotColor: 'bg-amber-400',
+          clipColor: 0xf59e0b,
+          x: -2.75, yTop: 3.77, z: -2.14, w: 1.25, h: 1.65, phase: 0.2,
+          bgTop: '#fffbeb', bgMid: '#fef3c7', bgBot: '#fde68a',
+          accent: '#d97706',
+          header: 'HARDWARE BOM BILL',
+          subhead: 'INVOICE #AHT-2026-01 • CHENNAI',
+          rows: [
+            { left: '1x ESP32-S3 N16R8', right: '₹680' },
+            { left: '1x VC-02 Voice AI', right: '₹340' },
+            { left: '1x OV7670 VGA Cam', right: '₹290' },
+            { left: '1x 2.8" SPI TFT',  right: '₹580' },
+            { left: 'Dupont + Arm Kit', right: 'INCL' }
+          ],
+          footerTitle: 'TOTAL: ₹1,890.00',
+          stampText: 'PAID • OK',
+          stampColor: '#059669'
+        },
+        {
+          id: 'bill_calculus',
+          pinLabel: '📐 Calculus Note',
+          dotColor: 'bg-cyan-400',
+          clipColor: 0x06b6d4,
+          x: -0.92, yTop: 3.71, z: -2.14, w: 1.25, h: 1.65, phase: 1.5,
+          bgTop: '#ecfeff', bgMid: '#cffafe', bgBot: '#a5f3fc',
+          accent: '#0284c7',
+          header: 'CALCULUS FORMULAS',
+          subhead: 'TUTOR REFERENCE SHEET #02',
+          rows: [
+            { left: 'd/dx(xⁿ) = n·xⁿ⁻¹', right: '' },
+            { left: 'd/dx(sin x) = cos x', right: '' },
+            { left: 'd/dx(eˣ) = eˣ', right: '' },
+            { left: '∫ xⁿ dx = xⁿ⁺¹/(n+1)', right: '' },
+            { left: 'Chain: f(g(x))′', right: '' }
+          ],
+          footerTitle: 'OCR READY • 99%',
+          stampText: 'VERIFIED',
+          stampColor: '#0369a1'
+        },
+        {
+          id: 'bill_power',
+          pinLabel: '⚡ Power Receipt',
+          dotColor: 'bg-emerald-400',
+          clipColor: 0x10b981,
+          x: 0.92, yTop: 3.71, z: -2.14, w: 1.25, h: 1.65, phase: 2.8,
+          bgTop: '#ecfdf5', bgMid: '#d1fae5', bgBot: '#a7f3d0',
+          accent: '#059669',
+          header: 'POWER & BUS SPEC',
+          subhead: 'LAB TEST RECEIPT #03',
+          rows: [
+            { left: 'ESP32-S3 Active', right: '195mA' },
+            { left: '2.8" TFT Backlight', right: '85mA' },
+            { left: 'OV7670 DVP 24fps', right: '60mA' },
+            { left: 'VC-02 Voice ASR', right: '40mA' },
+            { left: 'Supply Rail', right: '5V/2A' }
+          ],
+          footerTitle: 'PEAK LOAD: 380mA',
+          stampText: 'PASSED',
+          stampColor: '#047857'
+        },
+        {
+          id: 'bill_schedule',
+          pinLabel: '📌 Study Sprint',
+          dotColor: 'bg-fuchsia-400',
+          clipColor: 0xd946ef,
+          x: 2.75, yTop: 3.77, z: -2.14, w: 1.25, h: 1.65, phase: 4.1,
+          bgTop: '#fdf4ff', bgMid: '#fae8ff', bgBot: '#f5d0fe',
+          accent: '#c026d3',
+          header: 'TUTOR STUDY PLAN',
+          subhead: 'DAILY CHECKLIST • WEEK 04',
+          rows: [
+            { left: '[✓] Derivatives Quiz', right: '100%' },
+            { left: '[✓] Ohm’s Law Lab', right: '100%' },
+            { left: '[✓] Stoichiometry', right: '95%' },
+            { left: '[ ] Integration Set', right: 'NEXT' },
+            { left: 'Voice Wake Latency', right: '42ms' }
+          ],
+          footerTitle: 'STREAK: 14 DAYS',
+          stampText: 'ACTIVE',
+          stampColor: '#9333ea'
+        }
+      ];
+
+      const clipSpringMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
+
+      billSpecs.forEach(spec => {
+        const pivot = new THREE.Group();
+        pivot.position.set(spec.x, spec.yTop, spec.z);
+
+        const clipWoodMat = new THREE.MeshStandardMaterial({ color: spec.clipColor, roughness: 0.45, metalness: 0.15 });
+        const clipBody = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.34, 0.14), clipWoodMat);
+        clipBody.position.set(0, 0.04, 0.01);
+        clipBody.castShadow = true;
+        pivot.add(clipBody);
+
+        const clipSpring = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.06, 0.15), clipSpringMat);
+        clipSpring.position.set(0, 0.03, 0.01);
+        pivot.add(clipSpring);
+
+        const geo = new THREE.PlaneGeometry(spec.w, spec.h, 8, 12);
+        const posAttr = geo.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+          const py = posAttr.getY(i);
+          const px = posAttr.getX(i);
+          const t = (spec.h * 0.5 - py) / spec.h;
+          const curlZ = Math.sin(t * Math.PI) * 0.035 + Math.cos(px * 2.5) * 0.012;
+          posAttr.setZ(i, curlZ);
+        }
+        geo.computeVertexNormals();
+
+        const tex = createHangingBillTexture(spec);
+        const mat = new THREE.MeshStandardMaterial({
+          map: tex,
+          side: THREE.DoubleSide,
+          roughness: 0.72,
+          metalness: 0.03
+        });
+
+        const paperMesh = new THREE.Mesh(geo, mat);
+        paperMesh.position.set(0, -spec.h * 0.5 - 0.05, 0.02);
+        paperMesh.castShadow = true;
+        paperMesh.receiveShadow = true;
+        paperMesh.userData = { moduleId: spec.id };
+        pivot.add(paperMesh);
+
+        scene.add(pivot);
+        hangingBills.push({ pivot, paperMesh, phase: spec.phase, id: spec.id });
+
+        hotspotNodes.push({
+          id: spec.id,
+          label: spec.pinLabel,
+          dotColor: spec.dotColor,
+          pos: new THREE.Vector3(spec.x, spec.yTop - spec.h - 0.12, spec.z + 0.08)
+        });
+      });
+    }
+
+    function buildArchitectDeskLamp() {
+      const group = new THREE.Group();
+      group.position.set(-3.45, 0.035, -1.15);
+
+      const metalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.25 });
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.88, roughness: 0.22 });
+
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 0.14, 24), metalMat);
+      base.position.set(0, 0.07, 0);
+      base.castShadow = true;
+      group.add(base);
+
+      const arm1 = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 12), metalMat);
+      arm1.position.set(-0.15, 1.15, -0.1);
+      arm1.rotation.z = 0.14;
+      arm1.castShadow = true;
+      group.add(arm1);
+
+      const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 16), brassMat);
+      elbow.position.set(-0.3, 2.2, -0.1);
+      group.add(elbow);
+
+      const arm2 = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.85, 12), metalMat);
+      arm2.position.set(0.25, 3.0, 0.25);
+      arm2.rotation.z = -0.62;
+      arm2.rotation.x = 0.35;
+      arm2.castShadow = true;
+      group.add(arm2);
+
+      deskLampShadeMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        emissive: 0x000000,
+        emissiveIntensity: 0.0,
+        metalness: 0.8,
+        roughness: 0.25,
+        side: THREE.DoubleSide
+      });
+      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.52, 24, 1, true), deskLampShadeMat);
+      shade.position.set(0.78, 3.62, 0.58);
+      shade.rotation.z = -0.45;
+      shade.rotation.x = 0.35;
+      shade.castShadow = true;
+      group.add(shade);
+
+      deskLampBulbMat = new THREE.MeshStandardMaterial({
+        color: 0xffedd5,
+        emissive: 0xfbbf24,
+        emissiveIntensity: 2.5
+      });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 16), deskLampBulbMat);
+      bulb.position.set(0.84, 3.48, 0.64);
+      group.add(bulb);
+
+      scene.add(group);
+    }
+
+    // ---------------- NEW: 3D GLOWING ACHIEVEMENT TROPHY & DESK CONFETTI ----------------
+    function buildAchievementTrophyAndConfetti() {
+      trophyGroup = new THREE.Group();
+      trophyGroup.position.set(-2.95, 0.035, 1.55);
+      trophyGroup.userData = { moduleId: 'trophy' };
+
+      // Dark Marble Pedestal
+      const pedestal = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.34, 0.4, 0.26, 24),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.3 })
+      );
+      pedestal.position.y = 0.13;
+      pedestal.castShadow = true;
+      pedestal.userData = { moduleId: 'trophy' };
+      trophyGroup.add(pedestal);
+
+      // Gold Trim Collar
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.18 });
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.12, 24), goldMat);
+      collar.position.y = 0.31;
+      trophyGroup.add(collar);
+
+      // Floating Glowing Octahedron Gem Core
+      trophyCrystalMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 1.5,
+        metalness: 0.3,
+        roughness: 0.1
+      });
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), trophyCrystalMat);
+      crystal.position.y = 0.72;
+      crystal.castShadow = true;
+      crystal.userData = { moduleId: 'trophy' };
+      trophyGroup.add(crystal);
+      trophyGroup.userData.crystal = crystal;
+
+      // Orbiting Energy Halo Ring
+      trophyRingMesh = new THREE.Mesh(
+        new THREE.TorusGeometry(0.36, 0.022, 12, 36),
+        new THREE.MeshStandardMaterial({ color: 0xe879f9, emissive: 0xd946ef, emissiveIntensity: 1.4 })
+      );
+      trophyRingMesh.position.y = 0.72;
+      trophyRingMesh.rotation.x = Math.PI / 3;
+      trophyGroup.add(trophyRingMesh);
+
+      scene.add(trophyGroup);
+
+      hotspotNodes.push({
+        id: 'trophy',
+        label: '🏆 XP Trophy',
+        dotColor: 'bg-amber-400',
+        pos: new THREE.Vector3(-2.95, 1.32, 1.55)
+      });
+
+      // Pre-allocate 36 Colorful 3D Confetti Particles for Quiz Victories
+      const confettiColors = [0x22d3ee, 0xfbbf24, 0x10b981, 0xec4899, 0xa855f7, 0xf43f5e];
+      const confGeo = new THREE.PlaneGeometry(0.09, 0.055);
+      for (let i = 0; i < 36; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: confettiColors[i % confettiColors.length],
+          side: THREE.DoubleSide
+        });
+        const mesh = new THREE.Mesh(confGeo, mat);
+        mesh.visible = false;
+        scene.add(mesh);
+        confettiParticles.push({
+          mesh,
+          vel: new THREE.Vector3(),
+          rotVel: new THREE.Vector3(),
+          life: 0
+        });
+      }
+    }
+
+    function trigger3DConfettiBurst() {
+      state.trophySpinBoost = 1.0;
+      confettiParticles.forEach(p => {
+        p.mesh.visible = true;
+        p.mesh.position.set(-2.95 + (Math.random() - 0.5) * 0.3, 1.05, 1.55 + (Math.random() - 0.5) * 0.3);
+        p.vel.set(
+          (Math.random() - 0.5) * 3.8,
+          2.6 + Math.random() * 2.8,
+          (Math.random() - 0.5) * 3.8
+        );
+        p.rotVel.set(Math.random() * 10, Math.random() * 10, Math.random() * 10);
+        p.life = 1.0;
+      });
+    }
+
+    function buildCarrierMotherboard() {
+      const group = new THREE.Group();
+      const pcb = new THREE.Mesh(
+        new THREE.BoxGeometry(5.8, 0.09, 3.2),
+        new THREE.MeshStandardMaterial({
+          map: createPCBTexture('#0f172a', '#1e293b', 'AI-HOME-TUTOR-DOCK-V4 // ESP32-S3-N16R8'),
+          roughness: 0.42,
+          metalness: 0.35
+        })
+      );
+      pcb.position.set(0, 0.22, -0.2);
+      pcb.castShadow = true;
+      pcb.receiveShadow = true;
+      group.add(pcb);
+
+      const standoffGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.18, 12);
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.25 });
+      [[-2.65, 0.11, -1.6], [2.65, 0.11, -1.6], [-2.65, 0.11, 1.2], [2.65, 0.11, 1.2]].forEach(p => {
+        const s = new THREE.Mesh(standoffGeo, brassMat);
+        s.position.set(...p);
+        s.castShadow = true;
+        group.add(s);
+      });
+      scene.add(group);
+    }
+
+    function buildESP32S3Module() {
+      const group = new THREE.Group();
+      group.position.set(1.45, 0.33, -0.25);
+      group.userData = { moduleId: 'esp32' };
+
+      const pcb = new THREE.Mesh(
+        new THREE.BoxGeometry(1.48, 0.08, 2.38),
+        new THREE.MeshStandardMaterial({
+          map: createPCBTexture('#0b172a', '#17325c', 'ESP32-S3-DevKitC-1'),
+          roughness: 0.38,
+          metalness: 0.3
+        })
+      );
+      pcb.castShadow = true;
+      pcb.receiveShadow = true;
+      pcb.userData = { moduleId: 'esp32' };
+      group.add(pcb);
+
+      const shield = new THREE.Mesh(
+        new THREE.BoxGeometry(0.96, 0.14, 1.06),
+        new THREE.MeshStandardMaterial({
+          map: createICMarkingTexture('ESP32-S3', 'WROOM-1 N16R8'),
+          color: 0xe2e8f0,
+          metalness: 0.88,
+          roughness: 0.2
+        })
+      );
+      shield.position.set(0, 0.11, -0.34);
+      shield.castShadow = true;
+      shield.userData = { moduleId: 'esp32' };
+      group.add(shield);
+
+      const ant = new THREE.Mesh(
+        new THREE.BoxGeometry(0.96, 0.09, 0.32),
+        new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.6 })
+      );
+      ant.position.set(0, 0.08, -1.02);
+      group.add(ant);
+
+      const usbMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 });
+      [-0.32, 0.32].forEach(xOff => {
+        const port = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.13, 0.28), usbMat);
+        port.position.set(xOff, 0.1, 1.08);
+        port.castShadow = true;
+        group.add(port);
+      });
+
+      const plugHood = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.18, 0.45),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.4 })
+      );
+      plugHood.position.set(-0.32, 0.11, 1.38);
+      plugHood.castShadow = true;
+      group.add(plugHood);
+
+      const cableCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.32, 0.11, 1.58),
+        new THREE.Vector3(-0.35, -0.08, 2.2),
+        new THREE.Vector3(-0.85, -0.26, 2.9),
+        new THREE.Vector3(-2.4, -0.28, 3.1)
+      ]);
+      const cableMesh = new THREE.Mesh(
+        new THREE.TubeGeometry(cableCurve, 28, 0.048, 10, false),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.7 })
+      );
+      cableMesh.castShadow = true;
+      group.add(cableMesh);
+
+      const btnFrame = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 });
+      const btnCap = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.5 });
+      [-0.24, 0.24].forEach(xOff => {
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.18), btnFrame);
+        base.position.set(xOff, 0.07, 0.72);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 14), btnCap);
+        cap.position.set(xOff, 0.11, 0.72);
+        group.add(base, cap);
+      });
+
+      const pinMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.9, roughness: 0.2 });
+      const headerMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+      [-0.63, 0.63].forEach(xPos => {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 2.12), headerMat);
+        bar.position.set(xPos, -0.02, 0);
+        group.add(bar);
+        for (let z = -0.96; z <= 0.96; z += 0.12) {
+          const pin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.24, 0.03), pinMat);
+          pin.position.set(xPos, 0.04, z);
+          group.add(pin);
+        }
+      });
+
+      espRgbLedMat = new THREE.MeshStandardMaterial({
+        color: 0x22d3ee,
+        emissive: 0x22d3ee,
+        emissiveIntensity: 2.2
+      });
+      const rgbLed = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.12), espRgbLedMat);
+      rgbLed.position.set(0, 0.07, 0.44);
+      group.add(rgbLed);
+
+      scene.add(group);
+      hotspotNodes.push({
+        id: 'esp32',
+        label: 'ESP32-S3',
+        dotColor: 'bg-cyan-400',
+        pos: new THREE.Vector3(1.45, 0.85, -0.25)
+      });
+    }
+
+    function buildVC02VoiceModule() {
+      const group = new THREE.Group();
+      group.position.set(-1.85, 0.33, 0.85);
+      group.userData = { moduleId: 'vc02' };
+
+      const pcb = new THREE.Mesh(
+        new THREE.BoxGeometry(1.18, 0.07, 1.08),
+        new THREE.MeshStandardMaterial({
+          map: createPCBTexture('#0f2942', '#1d4ed8', 'VC-02 VOICE AI'),
+          roughness: 0.4,
+          metalness: 0.25
+        })
+      );
+      pcb.castShadow = true;
+      pcb.receiveShadow = true;
+      pcb.userData = { moduleId: 'vc02' };
+      group.add(pcb);
+
+      const soc = new THREE.Mesh(
+        new THREE.BoxGeometry(0.56, 0.09, 0.56),
+        new THREE.MeshStandardMaterial({
+          map: createICMarkingTexture('VC-02', 'OFFLINE ASR'),
+          color: 0xdbeafe,
+          metalness: 0.85,
+          roughness: 0.22
+        })
+      );
+      soc.position.set(-0.16, 0.08, -0.14);
+      soc.castShadow = true;
+      soc.userData = { moduleId: 'vc02' };
+      group.add(soc);
+
+      const micBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.16, 0.16, 0.19, 24),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.18 })
+      );
+      micBody.position.set(0.32, 0.12, 0.22);
+      micBody.castShadow = true;
+      group.add(micBody);
+
+      const acousticMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.135, 0.135, 0.02, 20),
+        new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.9 })
+      );
+      acousticMesh.position.set(0.32, 0.22, 0.22);
+      group.add(acousticMesh);
+
+      for (let i = 0; i < 3; i++) {
+        const ringGeo = new THREE.RingGeometry(0.18 + i * 0.12, 0.205 + i * 0.12, 32);
+        const ringMat = new THREE.MeshBasicMaterial({
+          color: 0x10b981,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.0
+        });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(0.32, 0.28 + i * 0.14, 0.22);
+        group.add(ring);
+        voiceWaveRings.push(ring);
+      }
+
+      vc02LedMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 1.8
+      });
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.08), vc02LedMat);
+      led.position.set(-0.36, 0.06, 0.34);
+      group.add(led);
+
+      scene.add(group);
+      hotspotNodes.push({
+        id: 'vc02',
+        label: 'VC-02 Mic',
+        dotColor: 'bg-amber-400',
+        pos: new THREE.Vector3(-1.85, 0.80, 0.85)
+      });
+    }
+
+    function buildOV7670CameraArm() {
+      const group = new THREE.Group();
+      group.position.set(1.75, 0.33, 1.05);
+      group.userData = { moduleId: 'ov7670' };
+
+      const baseCollar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.22, 0.25, 0.12, 20),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.25 })
+      );
+      baseCollar.position.set(0, 0.06, 0);
+      group.add(baseCollar);
+
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.065, 0.075, 1.15, 16),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.85, roughness: 0.22 })
+      );
+      post.position.set(0, 0.62, 0);
+      post.castShadow = true;
+      group.add(post);
+
+      const joint = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 16, 16),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.3 })
+      );
+      joint.position.set(0, 1.18, 0);
+      group.add(joint);
+
+      const camHead = new THREE.Group();
+      camHead.position.set(0, 1.18, 0);
+      camHead.rotation.x = 0.68;
+      camHead.rotation.y = -0.58;
+
+      const camPcb = new THREE.Mesh(
+        new THREE.BoxGeometry(0.96, 0.96, 0.08),
+        new THREE.MeshStandardMaterial({
+          map: createPCBTexture('#1e3a8a', '#2563eb', 'OV7670 VGA'),
+          roughness: 0.38,
+          metalness: 0.3
+        })
+      );
+      camPcb.castShadow = true;
+      camPcb.userData = { moduleId: 'ov7670' };
+      camHead.add(camPcb);
+
+      const mount = new THREE.Mesh(
+        new THREE.BoxGeometry(0.46, 0.46, 0.16),
+        new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.5 })
+      );
+      mount.position.set(0, 0, 0.1);
+      camHead.add(mount);
+
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.19, 0.21, 0.28, 24),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.75, roughness: 0.3 })
+      );
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0, 0, 0.26);
+      barrel.castShadow = true;
+      barrel.userData = { moduleId: 'ov7670' };
+      camHead.add(barrel);
+
+      const lens = new THREE.Mesh(
+        new THREE.SphereGeometry(0.145, 20, 16, 0, Math.PI * 2, 0, Math.PI / 3),
+        new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.55,
+          metalness: 0.95,
+          roughness: 0.05
+        })
+      );
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(0, 0, 0.32);
+      camHead.add(lens);
+
+      const coneGeo = new THREE.ConeGeometry(0.85, 1.75, 4, 1, true);
+      coneGeo.rotateY(Math.PI / 4);
+      coneGeo.rotateX(-Math.PI / 2);
+      ovScanBeamMat = new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        transparent: true,
+        opacity: 0.08,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const scanCone = new THREE.Mesh(coneGeo, ovScanBeamMat);
+      scanCone.position.set(0, 0, 1.18);
+      camHead.add(scanCone);
+
+      group.add(camHead);
+      scene.add(group);
+
+      hotspotNodes.push({
+        id: 'ov7670',
+        label: 'OV7670 Cam',
+        dotColor: 'bg-emerald-400',
+        pos: new THREE.Vector3(1.75, 1.85, 1.05)
+      });
+    }
+
+    function buildSPITFTDisplay() {
+      const group = new THREE.Group();
+      group.position.set(-1.35, 0.33, -0.65);
+      group.rotation.y = 0.22;
+      group.userData = { moduleId: 'tft' };
+
+      const standMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.78, roughness: 0.28 });
+      const baseFoot = new THREE.Mesh(new THREE.BoxGeometry(2.38, 0.09, 1.15), standMat);
+      baseFoot.position.set(0, 0.045, 0.1);
+      baseFoot.castShadow = true;
+      group.add(baseFoot);
+
+      const screenTilt = new THREE.Group();
+      screenTilt.position.set(0, 1.32, 0);
+      screenTilt.rotation.x = -0.25;
+
+      const driverPcb = new THREE.Mesh(
+        new THREE.BoxGeometry(2.50, 1.92, 0.08),
+        new THREE.MeshStandardMaterial({
+          map: createPCBTexture('#7f1d1d', '#991b1b', '2.8" ILI9341 SPI TFT'),
+          roughness: 0.4,
+          metalness: 0.3
+        })
+      );
+      driverPcb.castShadow = true;
+      driverPcb.userData = { moduleId: 'tft' };
+      screenTilt.add(driverPcb);
+
+      const bezel = new THREE.Mesh(
+        new THREE.BoxGeometry(2.36, 1.78, 0.075),
+        new THREE.MeshStandardMaterial({ color: 0x060911, roughness: 0.32, metalness: 0.25 })
+      );
+      bezel.position.set(0, 0, 0.06);
+      bezel.userData = { moduleId: 'tft' };
+      screenTilt.add(bezel);
+
+      tftCanvas = document.createElement('canvas');
+      tftCanvas.width = 480;
+      tftCanvas.height = 360;
+      tftCtx = tftCanvas.getContext('2d');
+
+      tftTexture = new THREE.CanvasTexture(tftCanvas);
+      tftTexture.minFilter = THREE.LinearFilter;
+      tftTexture.magFilter = THREE.LinearFilter;
+
+      const lcdMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.18, 1.63),
+        new THREE.MeshStandardMaterial({
+          map: tftTexture,
+          emissiveMap: tftTexture,
+          emissive: new THREE.Color(0xffffff),
+          emissiveIntensity: 0.9,
+          roughness: 0.14,
+          metalness: 0.05
+        })
+      );
+      lcdMesh.position.set(0, 0.015, 0.105);
+      lcdMesh.userData = { moduleId: 'tft', isTFT: true };
+      screenTilt.add(lcdMesh);
+
+      group.add(screenTilt);
+      scene.add(group);
+
+      hotspotNodes.push({
+        id: 'tft',
+        label: '2.8" SPI TFT',
+        dotColor: 'bg-cyan-400',
+        pos: new THREE.Vector3(-1.35, 2.42, -0.65)
+      });
+    }
+
+    function buildStudyNotebookCard() {
+      cardCanvas = document.createElement('canvas');
+      cardCanvas.width = 512;
+      cardCanvas.height = 340;
+      cardCtx = cardCanvas.getContext('2d');
+      cardTexture = new THREE.CanvasTexture(cardCanvas);
+      updatePhysicalCardCanvas();
+
+      deskCardMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.75, 0.024, 1.18),
+        new THREE.MeshStandardMaterial({ map: cardTexture, roughness: 0.6 })
+      );
+      deskCardMesh.position.set(0.62, 0.052, 2.02);
+      deskCardMesh.rotation.y = -0.15;
+      deskCardMesh.receiveShadow = true;
+      deskCardMesh.castShadow = true;
+      scene.add(deskCardMesh);
+
+      const reticleGeo = new THREE.RingGeometry(0.68, 0.72, 4);
+      reticleGeo.rotateZ(Math.PI / 4);
+      reticleGeo.rotateX(-Math.PI / 2);
+      ovReticleMat = new THREE.MeshBasicMaterial({
+        color: 0x22d3ee,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide
+      });
+      const reticle = new THREE.Mesh(reticleGeo, ovReticleMat);
+      reticle.scale.set(1.25, 1, 0.85);
+      reticle.position.set(0.62, 0.068, 2.02);
+      reticle.rotation.y = -0.15;
+      scene.add(reticle);
+    }
+
+    function updatePhysicalCardCanvas() {
+      if (!cardCtx) return;
+      const card = STUDY_CARDS[state.currentCard];
+      const ctx = cardCtx;
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, 512, 340);
+
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      for (let y = 76; y < 320; y += 44) {
+        ctx.beginPath(); ctx.moveTo(24, y); ctx.lineTo(488, y); ctx.stroke();
+      }
+      ctx.strokeStyle = '#fca5a5';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(66, 0); ctx.lineTo(66, 340); ctx.stroke();
+
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(14, 14, 484, 312);
+
+      ctx.fillStyle = '#0369a1';
+      ctx.font = 'bold 21px monospace';
+      ctx.fillText(card.cardHeader, 84, 54);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 29px monospace';
+      ctx.fillText(clipText(card.equation, 22), 84, 148);
+
+      ctx.fillStyle = '#334155';
+      ctx.font = '22px sans-serif';
+      ctx.fillText(clipText(card.cardPrompt, 30), 84, 218);
+
+      if (cardTexture) cardTexture.needsUpdate = true;
+    }
+
+    function buildDupontWireHarness() {
+      const wires = [
+        { pts: [[-0.55, 0.65, -0.58], [0.15, 0.44, -0.78], [0.82, 0.44, -0.68]], col: 0x38bdf8 },
+        { pts: [[-0.55, 0.60, -0.46], [0.18, 0.42, -0.64], [0.82, 0.44, -0.52]], col: 0xfacc15 },
+        { pts: [[-0.55, 0.55, -0.34], [0.22, 0.40, -0.50], [0.82, 0.44, -0.36]], col: 0xef4444 },
+        { pts: [[-1.28, 0.39, 0.72], [-0.15, 0.34, 0.62], [0.82, 0.44, 0.32]], col: 0xf59e0b },
+        { pts: [[-1.28, 0.39, 0.86], [-0.10, 0.34, 0.76], [0.82, 0.44, 0.46]], col: 0x10b981 },
+        { pts: [[1.75, 0.92, 0.98], [2.08, 0.52, 0.58], [2.08, 0.44, 0.14]], col: 0xa855f7 },
+        { pts: [[1.64, 0.92, 0.98], [1.96, 0.50, 0.48], [2.08, 0.44, -0.02]], col: 0xec4899 }
+      ];
+
+      wires.forEach(w => {
+        const curve = new THREE.CatmullRomCurve3(w.pts.map(p => new THREE.Vector3(...p)));
+        const mat = new THREE.MeshStandardMaterial({
+          color: w.col,
+          emissive: 0x000000,
+          emissiveIntensity: 0.0,
+          roughness: 0.45,
+          metalness: 0.2
+        });
+        const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.021, 8, false), mat);
+        mesh.castShadow = true;
+        scene.add(mesh);
+        dataBusLines.push({ mat, baseCol: w.col });
+      });
+    }
+
+    // =========================================================================
+    // 3. REAL-TIME 320x240 SPI TFT OS RENDERER (5 MODES)
+    // =========================================================================
+    function renderTFTScreen(timeSec) {
+      if (!tftCtx) return;
+      const ctx = tftCtx;
+      const W = 480;
+      const H = 360;
+      const card = STUDY_CARDS[state.currentCard];
+
+      const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+      bgGrad.addColorStop(0, '#060c1f');
+      bgGrad.addColorStop(0.5, '#09112b');
+      bgGrad.addColorStop(1, '#110b29');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < W; x += 24) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+      }
+      for (let y = 0; y < H; y += 24) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+
+      const topGrad = ctx.createLinearGradient(0, 0, W, 0);
+      topGrad.addColorStop(0, '#0c1938');
+      topGrad.addColorStop(0.5, '#15224a');
+      topGrad.addColorStop(1, '#241445');
+      ctx.fillStyle = topGrad;
+      ctx.fillRect(0, 0, W, 34);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, 34); ctx.lineTo(W, 34); ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText('AI HOME TUTOR OS v4.0', 12, 22);
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(`🏆 ${state.xp} XP  🔥${state.streak}`, 335, 22);
+
+      if (state.tftMode === 'OCR') {
+        renderTFTVisionMode(ctx, W, H, card, timeSec);
+      } else if (state.tftMode === 'VOICE') {
+        renderTFTVoiceMode(ctx, W, H, card, timeSec);
+      } else if (state.tftMode === 'QUIZ') {
+        renderTFTQuizMode(ctx, W, H, timeSec);
+      } else if (state.tftMode === 'TELEMETRY') {
+        renderTFTTelemetryMode(ctx, W, H, timeSec);
+      } else {
+        renderTFTDashboardMode(ctx, W, H, card, timeSec);
+      }
+
+      if (state.pipelineStage > 0) {
+        const stageLabels = {
+          1: { txt: 'STEP 1/4 [SEE]: OV7670 SCANNING DESK PROBLEM...', col: '#22d3ee', bg: 'rgba(8, 47, 73, 0.94)' },
+          2: { txt: `STEP 2/4 [SPEAK]: "${clipText(state.pipelineSpokenPrompt, 28)}"`, col: '#34d399', bg: 'rgba(6, 78, 59, 0.94)' },
+          3: { txt: 'STEP 3/4 [THINK]: ESP32-S3 SOLVING STEP-BY-STEP...', col: '#fbbf24', bg: 'rgba(69, 26, 3, 0.94)' },
+          4: { txt: 'STEP 4/4 [TELL ANSWER]: SPEAKING SOLUTION ALOUD', col: '#c084fc', bg: 'rgba(59, 7, 100, 0.94)' }
+        };
+        const sInfo = stageLabels[state.pipelineStage];
+        ctx.fillStyle = sInfo.bg;
+        ctx.fillRect(0, 304, W, 26);
+        ctx.fillStyle = sInfo.col;
+        ctx.font = 'bold 11.5px monospace';
+        ctx.fillText(sInfo.txt, 14, 321);
+      }
+
+      ctx.fillStyle = '#0b1222';
+      ctx.fillRect(0, 330, W, 30);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '11px monospace';
+      ctx.fillText(`MODE: ${state.tftMode} • STYLE: ${state.teachingStyle.toUpperCase()} • PSRAM: 5.8MB FREE`, 14, 349);
+
+      if (tftTexture) tftTexture.needsUpdate = true;
+      const mirror = document.getElementById('tft-mirror-canvas');
+      if (mirror) mirror.getContext('2d').drawImage(tftCanvas, 0, 0);
+    }
+
+    function renderTFTDashboardMode(ctx, W, H, card, timeSec) {
+      drawAvatarWidget(ctx, 56, 86, timeSec);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 1.5;
+      drawRoundRect(ctx, 108, 46, 358, 78, 10, true, true);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText(`SUBJECT: ${card.subject}`, 120, 65);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 16.5px monospace';
+      const headerTxt = state.tutorSubMode === 'CUSTOM'
+        ? clipText(state.customQuestion, 28)
+        : card.equation;
+      ctx.fillText(headerTxt, 120, 92);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px monospace';
+      ctx.fillText(`TEACHING: ${state.teachingStyle.toUpperCase()} | AI VOICE: ${state.aiVoiceModeActive ? 'ON' : 'READY'}`, 120, 113);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.strokeStyle = 'rgba(16, 185, 129, 0.5)';
+      drawRoundRect(ctx, 14, 136, 452, 182, 12, true, true);
+
+      if (state.tutorSubMode === 'CUSTOM') {
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText('AI TUTOR SPOKEN EXPLANATION:', 28, 160);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '14px sans-serif';
+        drawWrappedText(ctx, state.customAnswer, 28, 188, 420, 22);
+      } else if (state.teachingStyle === 'eli5') {
+        ctx.fillStyle = '#f472b6';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText('🎈 ELI5 SIMPLE EXPLANATION:', 28, 160);
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = 'bold 19px monospace';
+        ctx.fillText(card.answer, 28, 190);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '14px sans-serif';
+        drawWrappedText(ctx, card.eli5, 28, 222, 420, 21);
+      } else if (state.teachingStyle === 'socratic') {
+        ctx.fillStyle = '#c084fc';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText('🧩 SOCRATIC CLUE (TRY IT YOURSELF!):', 28, 160);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '14.5px sans-serif';
+        drawWrappedText(ctx, card.socratic, 28, 194, 420, 22);
+      } else {
+        ctx.fillStyle = '#34d399';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(`✓ ANSWER: ${card.answer}`, 28, 160);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.font = '13px monospace';
+        card.steps.forEach((step, idx) => {
+          ctx.fillText(clipText(step, 46), 28, 188 + idx * 29);
+        });
+      }
+    }
+
+    function renderTFTQuizMode(ctx, W, H, timeSec) {
+      const qObj = QUIZ_BANK[state.quizIndex % QUIZ_BANK.length];
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+      ctx.lineWidth = 2;
+      drawRoundRect(ctx, 14, 44, 452, 276, 12, true, true);
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(`⚔️ AI QUIZ BATTLE • QUESTION #${(state.quizIndex % QUIZ_BANK.length) + 1}`, 28, 68);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14.5px sans-serif';
+      drawWrappedText(ctx, qObj.q, 28, 94, 424, 20);
+
+      qObj.options.forEach((opt, i) => {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const bx = 28 + col * 216;
+        const by = 152 + row * 68;
+        const isCorrect = i === qObj.correctIdx;
+
+        ctx.fillStyle = state.quizAnswered
+          ? (isCorrect ? 'rgba(16, 185, 129, 0.35)' : 'rgba(30, 41, 59, 0.7)')
+          : 'rgba(30, 41, 59, 0.85)';
+        ctx.strokeStyle = state.quizAnswered && isCorrect ? '#34d399' : '#38bdf8';
+        ctx.lineWidth = 1.5;
+        drawRoundRect(ctx, bx, by, 204, 54, 8, true, true);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 12.5px monospace';
+        ctx.fillText(`${['A', 'B', 'C', 'D'][i]}) ${clipText(opt, 18)}`, bx + 10, by + 32);
+      });
+    }
+
+    function renderTFTVisionMode(ctx, W, H, card, timeSec) {
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 1.5;
+      drawRoundRect(ctx, 14, 46, 232, 174, 10, true, true);
+
+      if (cardCanvas) ctx.drawImage(cardCanvas, 24, 68, 212, 138);
+
+      const scanY = 72 + ((Math.sin(timeSec * 3.5) + 1) * 0.5) * 128;
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(26, scanY); ctx.lineTo(234, scanY); ctx.stroke();
+
+      ctx.fillStyle = 'rgba(6, 9, 17, 0.85)';
+      ctx.fillRect(24, 50, 145, 16);
+      ctx.fillStyle = '#34d399';
+      ctx.font = 'bold 10px monospace';
+      ctx.fillText('OV7670 RGB565 • LOCKED', 28, 61);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      drawRoundRect(ctx, 256, 46, 210, 174, 10, true, true);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText('OCR PARSED TOKENS:', 268, 66);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14.5px monospace';
+      ctx.fillText(clipText(card.equation, 19), 268, 94);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px monospace';
+      ctx.fillText('Confidence: 99.4%', 268, 122);
+      ctx.fillText('Threshold: Adaptive', 268, 142);
+      ctx.fillText('DVP DMA: OK (24fps)', 268, 162);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+      drawRoundRect(ctx, 14, 230, 452, 88, 10, true, true);
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText(`SOLVED: ${card.answer}`, 26, 256);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '12.5px sans-serif';
+      drawWrappedText(ctx, card.summary, 26, 280, 428, 18);
+    }
+
+    function renderTFTVoiceMode(ctx, W, H, card, timeSec) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+      ctx.lineWidth = 1.5;
+      drawRoundRect(ctx, 14, 46, 452, 272, 12, true, true);
+
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText('🎙️ VC-02 + CONVERSATIONAL AI VOICE ENGINE', 28, 74);
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '13px sans-serif';
+      ctx.fillText(`Persona: ${state.voiceProfile.toUpperCase()}  |  Style: ${state.teachingStyle.toUpperCase()}  |  42ms ASR`, 28, 98);
+
+      const bars = 26;
+      for (let i = 0; i < bars; i++) {
+        const amp = (state.voiceWaveIntensity > 0.1 || state.liveMicActive || state.pipelineStage === 2 || state.pipelineSpeaking)
+          ? 16 + Math.abs(Math.sin(timeSec * 11 + i * 0.5)) * 78
+          : 8 + Math.abs(Math.sin(timeSec * 2.5 + i * 0.4)) * 12;
+        ctx.fillStyle = i % 2 === 0 ? '#10b981' : '#38bdf8';
+        ctx.fillRect(30 + i * 16, 212 - amp, 10, amp);
+      }
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '12px monospace';
+      ctx.fillText('LAST QUESTION:', 28, 244);
+      ctx.fillStyle = '#34d399';
+      ctx.fillText(`> "${clipText(state.pipelineSpokenPrompt, 42)}"`, 28, 268);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(`ACTIVE CARD: ${card.equation} → ${card.answer}`, 28, 296);
+    }
+
+    function renderTFTTelemetryMode(ctx, W, H, timeSec) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 1.5;
+      drawRoundRect(ctx, 14, 46, 452, 272, 12, true, true);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText('⚡ ESP32-S3-WROOM-1 REAL-TIME TELEMETRY', 28, 74);
+
+      const c0 = 34 + Math.floor(Math.sin(timeSec * 2) * 8);
+      const c1 = 48 + Math.floor(Math.cos(timeSec * 2.5) * 12);
+
+      const metrics = [
+        { label: 'Core 0 (OV7670 DVP + SPI DMA)', val: `${c0}%`, pct: c0 / 100, col: '#22d3ee' },
+        { label: 'Core 1 (VC-02 UART + AI Tutor)', val: `${c1}%`, pct: c1 / 100, col: '#f59e0b' },
+        { label: 'Octal PSRAM Framebuffer (8MB)', val: '2.2 MB Used', pct: 0.28, col: '#10b981' },
+        { label: 'SPI Flash Partition (16MB)', val: '4.6 MB Used', pct: 0.29, col: '#a855f7' }
+      ];
+
+      metrics.forEach((m, idx) => {
+        const y = 104 + idx * 50;
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '12px monospace';
+        ctx.fillText(m.label, 28, y);
+        ctx.fillStyle = m.col;
+        ctx.fillText(m.val, 365, y);
+
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(28, y + 8, 420, 10);
+        ctx.fillStyle = m.col;
+        ctx.fillRect(28, y + 8, 420 * m.pct, 10);
+      });
+    }
+
+    function drawAvatarWidget(ctx, cx, cy, timeSec) {
+      ctx.fillStyle = '#0b1222';
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2;
+      drawRoundRect(ctx, cx - 42, cy - 38, 84, 78, 14, true, true);
+
+      const blink = Math.sin(timeSec * 2.4) > 0.96 ? 2 : 12;
+      ctx.fillStyle = state.voiceWaveIntensity > 0.2 ? '#fbbf24' : '#22d3ee';
+      drawRoundRect(ctx, cx - 24, cy - 14 - blink / 2, 14, blink, 4, true, false);
+      drawRoundRect(ctx, cx + 10, cy - 14 - blink / 2, 14, blink, 4, true, false);
+
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      const mouthAmp = (state.voiceWaveIntensity > 0.1 || state.pipelineSpeaking || window.speechSynthesis?.speaking)
+        ? 6 + Math.abs(Math.sin(timeSec * 20)) * 7
+        : 2.5;
+      ctx.moveTo(cx - 16, cy + 17);
+      ctx.quadraticCurveTo(cx, cy + 17 + mouthAmp, cx + 16, cy + 17);
+      ctx.stroke();
+
+      if (state.pipelineSpeaking || window.speechSynthesis?.speaking) {
+        for (let b = -3; b <= 3; b++) {
+          const bh = 3 + Math.abs(Math.sin(timeSec * 16 + b * 0.9)) * 9;
+          ctx.fillStyle = '#c084fc';
+          ctx.fillRect(cx + b * 7 - 2, cy + 33 - bh, 4, bh);
+        }
+      }
+    }
+
+    function drawRoundRect(ctx, x, y, w, h, r, fill, stroke) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+      if (fill) ctx.fill();
+      if (stroke) ctx.stroke();
+    }
+
+    function clipText(str, maxLen) {
+      if (!str) return '';
+      return str.length > maxLen ? str.slice(0, maxLen - 1) + '…' : str;
+    }
+
+    function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight) {
+      const words = String(text || '').split(' ');
+      let line = '';
+      let curY = y;
+      for (let n = 0; n < words.length; n++) {
+        const testLine = line + words[n] + ' ';
+        if (ctx.measureText(testLine).width > maxWidth && n > 0) {
+          ctx.fillText(line, x, curY);
+          line = words[n] + ' ';
+          curY += lineHeight;
+        } else {
+          line = testLine;
+        }
+      }
+      ctx.fillText(line, x, curY);
+    }
+
+    // =========================================================================
+    // 4. CONVERSATIONAL AI VOICE, QUIZ BATTLE, SMART SOLVER & CUSTOM CARDS
+    // =========================================================================
+    const INSPECTOR_ITEMS = {
+      esp32: {
+        badge: 'MAIN COMPUTE CORE',
+        name: 'ESP32-S3-WROOM-1 (N16R8)',
+        subhead: 'BUS & PIN ALLOCATION:',
+        summary: 'Dual-core Xtensa LX7 @ 240MHz with 16MB Flash & 8MB Octal PSRAM. Runs DVP camera capture, UART voice parsing, and SPI TFT rendering.',
+        pinout: ['SPI TFT: MOSI=GPIO11, SCLK=GPIO12, CS=GPIO10, DC=GPIO9', 'VC-02 UART1: RX=GPIO18, TX=GPIO17 @ 115200 bps', 'OV7670 DVP: XCLK=GPIO15, PCLK=GPIO13, D0-D7=GPIO4..21']
+      },
+      vc02: {
+        badge: 'OFFLINE VOICE AI',
+        name: 'VC-02 Offline Voice Recognition Module',
+        subhead: 'ACOUSTIC & UART INTERFACE:',
+        summary: 'Dedicated ultra-low-power offline ASR chip with onboard electret microphone. Detects wake words and commands in <45ms with zero internet.',
+        pinout: ['VCC: 5V / 3.3V Regulated (40mA active)', 'UART TX → ESP32-S3 GPIO18 (Hex Command Packets)', 'Wake Word: "Hey Tutor" (Packet AA 55 01 FF)']
+      },
+      ov7670: {
+        badge: 'OPTICAL VISION SENSOR',
+        name: 'OV7670 640×480 VGA CMOS Camera',
+        subhead: 'DVP PARALLEL CAMERA BUS:',
+        summary: 'Captures live desk flashcards and handwritten equations in RGB565 format via I2S/LCD_CAM DMA into Octal PSRAM.',
+        pinout: ['SCCB (I2C): SDA=GPIO4, SCL=GPIO5', 'Clock: XCLK=20MHz (LEDC), PCLK, VSYNC, HREF', 'Resolution: QVGA 320×240 @ 24 FPS']
+      },
+      tft: {
+        badge: 'PRIMARY VISUAL OUTPUT',
+        name: '2.8" ILI9341 320×240 SPI TFT Display',
+        subhead: 'HIGH-SPEED SPI BUS:',
+        summary: 'Displays the AI Tutor avatar, OCR camera viewfinder, step-by-step math solutions, Quiz Arena, and live dual-core telemetry.',
+        pinout: ['Interface: 4-Wire SPI @ 40 MHz DMA', 'Pins: CS=10, RST=14, DC=9, MOSI=11, SCLK=12', 'Backlight: PWM Dimming on GPIO45']
+      },
+      trophy: {
+        badge: 'GAMIFIED PROGRESS',
+        name: 'AI Scholar Achievement Trophy',
+        subhead: 'XP & RANK MILESTONES:',
+        summary: 'Win Quiz Battle rounds and complete study scans to earn XP, build streaks, and trigger 3D desk confetti bursts!',
+        pinout: ['100+ XP: Bronze Scholar', '250+ XP: Silver Innovator', '400+ XP: Gold AI Master']
+      },
+      bill_bom: {
+        badge: 'HANGING 3D BILL #01',
+        name: 'Hardware BOM Invoice Bill',
+        subhead: 'ITEMIZED COMPONENT COST:',
+        summary: 'Complete itemized bill for building the physical AI Home Tutor prototype.',
+        pinout: ['ESP32-S3-WROOM-1 N16R8: ₹680', 'VC-02 Offline Voice Kit: ₹340', 'OV7670 VGA Camera + 2.8" TFT: ₹870', 'Grand Total: ₹1,890.00 (PAID)']
+      },
+      bill_calculus: {
+        badge: 'HANGING 3D NOTE #02',
+        name: 'Calculus Formula Reference Sheet',
+        subhead: 'PINNED QUICK FORMULAS:',
+        summary: 'Quick-reference differentiation and integration rules hung above the OV7670 vision zone.',
+        pinout: ['Power Rule: d/dx(xⁿ) = n·xⁿ⁻¹', 'Trig: d/dx(sin x) = cos x, d/dx(cos x) = -sin x', 'Integral: ∫ xⁿ dx = xⁿ⁺¹ / (n + 1) + C']
+      },
+      bill_power: {
+        badge: 'HANGING 3D RECEIPT #03',
+        name: 'Power & Bus Load Test Receipt',
+        subhead: 'MEASURED CURRENT DRAW:',
+        summary: 'Bench power characterization across all four active subsystems at 5.0V USB-C input.',
+        pinout: ['ESP32-S3 Dual Core Active: 195 mA', '2.8" SPI TFT Backlight: 85 mA', 'OV7670 + VC-02 Combined: 100 mA', 'Peak Total Draw: 380 mA (1.90 W)']
+      },
+      bill_schedule: {
+        badge: 'HANGING 3D PLANNER #04',
+        name: 'Weekly AI Tutor Study Sprint',
+        subhead: 'STUDENT PROGRESS LOG:',
+        summary: 'Daily study milestones tracked automatically by the AI Home Tutor firmware.',
+        pinout: ['Derivatives Quiz: 100% Mastery', 'Ohm’s Law Circuit Lab: 100% Mastery', 'Stoichiometry Balance: 95% Mastery', 'Active Study Streak: 14 Days']
+      }
+    };
+
+    function playStudioChime(type = 'listen') {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        const now = ctx.currentTime;
+
+        if (type === 'listen') {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.14);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.start(now);
+          osc.stop(now + 0.23);
+        } else if (type === 'fanfare') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.09);
+          osc.frequency.setValueAtTime(783.99, now + 0.18);
+          osc.frequency.setValueAtTime(1046.5, now + 0.27);
+          gain.gain.setValueAtTime(0.1, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+          osc.start(now);
+          osc.stop(now + 0.5);
+        } else {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(659.25, now);
+          osc.frequency.exponentialRampToValueAtTime(1046.5, now + 0.16);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        }
+      } catch (e) {}
+    }
+
+    function awardXP(points, reason) {
+      state.xp += points;
+      document.getElementById('header-xp-badge').textContent = `${state.xp} XP`;
+      document.getElementById('header-streak-badge').textContent = `🔥${state.streak}`;
+      const rank = state.xp >= 400 ? 'GOLD AI MASTER' : state.xp >= 250 ? 'SILVER INNOVATOR' : 'BRONZE SCHOLAR';
+      document.getElementById('trophy-rank-label').textContent = `RANK: ${rank}`;
+      if (trophyCrystalMat && state.xp >= 250) {
+        trophyCrystalMat.color.setHex(state.xp >= 400 ? 0xfbbf24 : 0xe879f9);
+        trophyCrystalMat.emissive.setHex(state.xp >= 400 ? 0xd97706 : 0xc026d3);
+      }
+      appendSerial(`[XP +${points}] ${reason} (Total: ${state.xp} XP)`);
+    }
+
+    function renderQuizArena() {
+      const qObj = QUIZ_BANK[state.quizIndex % QUIZ_BANK.length];
+      document.getElementById('quiz-question-text').textContent = qObj.q;
+      const grid = document.getElementById('quiz-options-grid');
+      grid.innerHTML = '';
+
+      qObj.options.forEach((opt, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        let style = 'bg-[#070c1b]/90 hover:bg-amber-500/20 border-indigo-400/35 text-slate-100';
+        if (state.quizAnswered) {
+          if (idx === qObj.correctIdx) {
+            style = 'bg-emerald-500/30 border-emerald-400 text-emerald-100 font-extrabold';
+          } else {
+            style = 'bg-slate-900/50 border-slate-800 text-slate-500';
+          }
+        }
+        btn.className = `px-2.5 py-2 rounded-xl border text-left text-[11px] font-mono transition ${style}`;
+        btn.innerHTML = `<span class="text-amber-300 font-bold mr-1">${['A', 'B', 'C', 'D'][idx]}.</span>${opt}`;
+        btn.onclick = () => submitQuizAnswer(idx);
+        grid.appendChild(btn);
+      });
+    }
+
+    function submitQuizAnswer(selectedIdx) {
+      const qObj = QUIZ_BANK[state.quizIndex % QUIZ_BANK.length];
+      state.quizAnswered = true;
+      setTFTMode('QUIZ');
+
+      if (selectedIdx === qObj.correctIdx) {
+        state.quizLastCorrect = true;
+        state.streak += 1;
+        awardXP(50, 'Quiz Battle Victory!');
+        trigger3DConfettiBurst();
+        playStudioChime('fanfare');
+        setCameraPreset('trophy');
+        const msg = `Correct! +50 XP! ${qObj.explain}`;
+        document.getElementById('quiz-feedback-bar').textContent = `✓ ${msg}`;
+        document.getElementById('quiz-feedback-bar').className = 'text-[10px] font-mono text-emerald-300 font-bold';
+        speakConversationalAnswer(msg, state.aiVoiceModeActive);
+      } else {
+        state.quizLastCorrect = false;
+        state.streak = 0;
+        document.getElementById('header-streak-badge').textContent = `🔥0`;
+        const msg = `Not quite! The right answer is ${qObj.options[qObj.correctIdx]}. ${qObj.explain}`;
+        document.getElementById('quiz-feedback-bar').textContent = `✗ ${msg}`;
+        document.getElementById('quiz-feedback-bar').className = 'text-[10px] font-mono text-rose-300 font-bold';
+        speakConversationalAnswer(msg, state.aiVoiceModeActive);
+      }
+      renderQuizArena();
+    }
+
+    function nextQuizChallenge(speakQuestion = false) {
+      state.quizIndex = (state.quizIndex + 1) % QUIZ_BANK.length;
+      state.quizAnswered = false;
+      state.quizLastCorrect = null;
+      document.getElementById('quiz-feedback-bar').textContent = 'Pick an option or speak the answer!';
+      document.getElementById('quiz-feedback-bar').className = 'text-[10px] font-mono text-amber-200/80';
+      renderQuizArena();
+      setTFTMode('QUIZ');
+      if (speakQuestion) {
+        const qObj = QUIZ_BANK[state.quizIndex];
+        speakConversationalAnswer(`Next challenge: ${qObj.q}`, state.aiVoiceModeActive);
+      }
+    }
+
+    function updateTeachingStyle() {
+      const sel = document.getElementById('teaching-style-select');
+      state.teachingStyle = sel.value;
+      document.getElementById('hud-mode-badge').textContent = `TUTOR: ${sel.options[sel.selectedIndex].text.toUpperCase()}`;
+      showToast(`Teaching Style: ${sel.options[sel.selectedIndex].text}`);
+    }
+
+    function updateVoiceProfile() {
+      const sel = document.getElementById('voice-profile-select');
+      state.voiceProfile = sel.value;
+      showToast(`Voice Personality: ${sel.options[sel.selectedIndex].text}`);
+    }
+
+    function replayLastVoiceAnswer() {
+      if (!state.lastSpokenAnswer) return;
+      state.ttsEnabled = true;
+      speakConversationalAnswer(state.lastSpokenAnswer, state.aiVoiceModeActive);
+    }
+
+    let speechRec = null;
+
+    function toggleAIVoiceMode() {
+      if (state.aiVoiceModeActive) stopAIVoiceMode();
+      else startAIVoiceMode();
+    }
+
+    function startAIVoiceMode() {
+      state.aiVoiceModeActive = true;
+      state.ttsEnabled = true;
+      state.voiceWaveIntensity = 1.0;
+
+      const masterBtn = document.getElementById('btn-ai-voice-master');
+      const masterDot = document.getElementById('ai-voice-master-dot');
+      const masterLbl = document.getElementById('ai-voice-master-label');
+      const listenLbl = document.getElementById('btn-voice-listen-label');
+      const statePill = document.getElementById('ai-voice-state-pill');
+      const subtitle = document.getElementById('ai-voice-subtitle');
+
+      masterBtn.className = 'px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-400 via-cyan-400 to-teal-300 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg shadow-emerald-500/40 ring-2 ring-white/50 transition';
+      masterDot.className = 'w-2 h-2 rounded-full bg-slate-950 animate-ping';
+      masterLbl.textContent = '🎙️ AI Voice: ON';
+      listenLbl.textContent = 'Stop Listening';
+      statePill.textContent = 'LISTENING...';
+      statePill.className = 'text-[9.5px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 border border-emerald-400 animate-pulse';
+      subtitle.textContent = 'Speak your question aloud now — I am listening and ready to answer!';
+
+      setTFTMode('VOICE');
+      setCameraPreset('hardware');
+      playStudioChime('listen');
+      appendSerial('[AI VOICE] Conversational Voice Assistant ACTIVATED. Listening...');
+
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        statePill.textContent = 'VOICE / TEXT READY';
+        subtitle.textContent = 'Type below or tap a question chip — I will speak the answer aloud!';
+        const greet = 'AI Voice is active! Ask me any question using the input box or sample chips below, and I will speak the answer aloud.';
+        document.getElementById('ai-voice-tutor-reply').textContent = greet;
+        speakConversationalAnswer(greet, false);
+        const inp = document.getElementById('voice-direct-input');
+        if (inp) inp.focus();
+        return;
+      }
+
+      try { if (speechRec) speechRec.stop(); } catch (e) {}
+
+      speechRec = new SR();
+      speechRec.lang = 'en-US';
+      speechRec.continuous = true;
+      speechRec.interimResults = true;
+
+      speechRec.onstart = () => {
+        state.liveMicActive = true;
+        showToast('🎙️ AI Voice ON — Ask me anything!');
+      };
+
+      speechRec.onresult = (ev) => {
+        let interim = '';
+        let finalTranscript = '';
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const t = ev.results[i][0].transcript;
+          if (ev.results[i].isFinal) finalTranscript += t;
+          else interim += t;
+        }
+        const transcriptBox = document.getElementById('ai-voice-user-transcript');
+        if (interim) {
+          state.voiceWaveIntensity = 1.0;
+          transcriptBox.textContent = `"${interim}..."`;
+        }
+        if (finalTranscript.trim()) {
+          const cleanQ = finalTranscript.trim();
+          transcriptBox.textContent = `"${cleanQ}"`;
+          handleConversationalAIQuestion(cleanQ);
+        }
+      };
+
+      speechRec.onerror = () => {
+        state.liveMicActive = false;
+        statePill.textContent = 'INPUT READY';
+        subtitle.textContent = 'Type your question below or tap a chip — I will speak the answer!';
+        const inp = document.getElementById('voice-direct-input');
+        if (inp) inp.focus();
+      };
+
+      speechRec.onend = () => {
+        state.liveMicActive = false;
+        if (state.aiVoiceModeActive && !state.pipelineSpeaking) {
+          try { speechRec.start(); } catch (e) {}
+        }
+      };
+
+      try { speechRec.start(); } catch (e) {}
+    }
+
+    function stopAIVoiceMode() {
+      state.aiVoiceModeActive = false;
+      state.liveMicActive = false;
+      if (speechRec) { try { speechRec.stop(); } catch (e) {} }
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      state.pipelineSpeaking = false;
+
+      const masterBtn = document.getElementById('btn-ai-voice-master');
+      const masterDot = document.getElementById('ai-voice-master-dot');
+      const masterLbl = document.getElementById('ai-voice-master-label');
+      const listenLbl = document.getElementById('btn-voice-listen-label');
+      const statePill = document.getElementById('ai-voice-state-pill');
+      const subtitle = document.getElementById('ai-voice-subtitle');
+
+      masterBtn.className = 'px-2.5 sm:px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500/25 via-cyan-500/25 to-blue-500/25 hover:brightness-125 border border-emerald-400/60 text-xs font-extrabold flex items-center gap-1.5 text-emerald-200 shadow-lg shadow-emerald-500/20 transition';
+      masterDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+      masterLbl.textContent = '🎙️ AI Voice: OFF';
+      listenLbl.textContent = 'Activate AI Voice';
+      statePill.textContent = 'STANDBY';
+      statePill.className = 'text-[9.5px] font-mono px-2 py-0.5 rounded-full bg-slate-900/90 text-emerald-300 border border-emerald-400/40';
+      subtitle.textContent = 'Activate AI Voice & ask any question — I speak answers aloud!';
+      appendSerial('[AI VOICE] Conversational Voice Assistant paused.');
+      showToast('AI Voice turned OFF');
+    }
+
+    function submitVoiceFallbackQuery(e) {
+      e.preventDefault();
+      const inp = document.getElementById('voice-direct-input');
+      const q = inp.value.trim();
+      if (!q) return;
+      inp.value = '';
+      handleConversationalAIQuestion(q);
+    }
+
+    function handleConversationalAIQuestion(question) {
+      const cleanQ = question.trim();
+      if (!cleanQ) return;
+
+      playStudioChime('answer');
+      state.pipelineSpokenPrompt = cleanQ;
+      state.voiceWaveIntensity = 1.0;
+      state.scanBeamIntensity = 0.85;
+
+      document.getElementById('ai-voice-user-transcript').textContent = `"${cleanQ}"`;
+      document.getElementById('ai-voice-state-pill').textContent = 'THINKING...';
+      appendSerial(`[AI VOICE Q] "${cleanQ}"`);
+
+      const answer = generateIntelligentTutorAnswer(cleanQ);
+      state.lastSpokenAnswer = answer;
+
+      state.tutorSubMode = 'CUSTOM';
+      state.customQuestion = cleanQ;
+      state.customAnswer = answer;
+      setTFTMode('HOME');
+      setCameraPreset('tft');
+
+      document.getElementById('ai-voice-tutor-reply').textContent = answer;
+      appendSerial(`[AI VOICE A] ${answer}`);
+      awardXP(15, 'Asked AI Voice Tutor');
+
+      state.ttsEnabled = true;
+      speakConversationalAnswer(answer, true);
+    }
+
+    function generateIntelligentTutorAnswer(query) {
+      const q = query.toLowerCase();
+      const style = state.teachingStyle;
+
+      // 1. Linear Algebra Equation Solver: e.g. "solve 5x - 15 = 35" or "2x + 8 = 20"
+      const linEq = q.match(/(-?\d*)\s*x\s*([\+\-])\s*(\d+)\s*=\s*(-?\d+)/);
+      if (linEq) {
+        const a = linEq[1] === '' || linEq[1] === '+' ? 1 : linEq[1] === '-' ? -1 : parseFloat(linEq[1]);
+        const sign = linEq[2] === '-' ? -1 : 1;
+        const b = sign * parseFloat(linEq[3]);
+        const c = parseFloat(linEq[4]);
+        const xVal = Number(((c - b) / a).toFixed(4));
+        if (style === 'socratic') {
+          return `Socratic Clue: To isolate ${a}x on the left side, first move ${b >= 0 ? '+' + b : b} to the right side by ${b >= 0 ? 'subtracting' : 'adding'} ${Math.abs(b)} from ${c}. What number do you get before dividing by ${a}?`;
+        }
+        if (style === 'eli5') {
+          return `Think of x as a mystery box! Undo the ${b >= 0 ? 'plus ' + b : 'minus ' + Math.abs(b)} from ${c} to get ${c - b}, then share it equally among ${a} boxes: x equals ${xVal}!`;
+        }
+        return `To solve ${linEq[0]}: First move ${b} to the other side to get ${a}x = ${c - b}. Then divide by ${a}, which gives x = ${xVal}.`;
+      }
+
+      // 2. Calculus Power-Rule Derivative Solver
+      if (q.includes('3x') && (q.includes('derivative') || q.includes('differentiate'))) {
+        selectStudyCard('calculus');
+        if (style === 'eli5') return STUDY_CARDS.calculus.eli5;
+        if (style === 'socratic') return STUDY_CARDS.calculus.socratic;
+        return 'The derivative of 3x squared plus 4x is 6x plus 4. By the power rule, 3 times 2x equals 6x, and the derivative of 4x is 4.';
+      }
+      if (q.includes('derivative') || q.includes('differentiate')) {
+        const poly = q.match(/(\d*)\s*x\^(\d+)/);
+        if (poly) {
+          const coeff = poly[1] ? parseInt(poly[1], 10) : 1;
+          const exp = parseInt(poly[2], 10);
+          const newCoeff = coeff * exp;
+          const newExp = exp - 1;
+          if (style === 'socratic') {
+            return `Socratic Clue: Bring the exponent ${exp} down in front to multiply ${coeff}, and subtract 1 from the exponent. What is ${coeff} times ${exp}?`;
+          }
+          return `By the power rule, the derivative of ${coeff === 1 ? '' : coeff}x to the power ${exp} is ${newCoeff}x${newExp === 1 ? '' : ' to the power ' + newExp}.`;
+        }
+        return 'To differentiate any power term xⁿ, multiply by the exponent n and reduce the exponent by 1 to get n·xⁿ⁻¹.';
+      }
+
+      // 3. Ohm's Law Dynamic Calculator (e.g., "voltage if I=3A and R=12 ohms")
+      const iMatch = q.match(/i\s*=\s*(\d+(?:\.\d+)?)/);
+      const rMatch = q.match(/r\s*=\s*(\d+(?:\.\d+)?)/);
+      if (iMatch && rMatch) {
+        const amps = parseFloat(iMatch[1]);
+        const ohms = parseFloat(rMatch[1]);
+        const volts = Number((amps * ohms).toFixed(3));
+        return `By Ohm’s Law, Voltage equals Current times Resistance. Multiplying ${amps} Amperes by ${ohms} Ohms gives ${volts} Volts.`;
+      }
+      if (q.includes('ohm') || q.includes('12v')) {
+        selectStudyCard('physics');
+        if (style === 'eli5') return STUDY_CARDS.physics.eli5;
+        if (style === 'socratic') return STUDY_CARDS.physics.socratic;
+        return 'Ohm’s Law states V equals I times R. With 12 volts across 4 ohms, the current I equals 12 divided by 4, which is 3 Amperes.';
+      }
+
+      // 4. Geometry Circle Solver
+      if (q.includes('circle') || q.includes('radius')) {
+        selectStudyCard('geometry');
+        const rNum = q.match(/r\s*=?\s*(\d+(?:\.\d+)?)/);
+        if (rNum) {
+          const r = parseFloat(rNum[1]);
+          const area = (Math.PI * r * r).toFixed(2);
+          return `For a circle with radius ${r}, Area equals pi times ${r} squared, which is ${r * r} pi, or approximately ${area} square units.`;
+        }
+        return STUDY_CARDS.geometry.summary;
+      }
+
+      // 5. Hardware & Hanging Bills Knowledge
+      if (q.includes('ov7670') || q.includes('camera')) {
+        openModuleInspector('ov7670');
+        return 'The OV7670 VGA camera connects to the ESP32-S3 over an 8-bit DVP parallel bus and I2C SCCB pins, streaming study flashcards at 24 frames per second.';
+      }
+      if (q.includes('vc-02') || q.includes('vc02') || q.includes('voice module')) {
+        openModuleInspector('vc02');
+        return 'The VC-02 offline voice module communicates with the ESP32-S3 over UART at 115,200 baud, recognizing wake words in 42 milliseconds without internet.';
+      }
+      if (q.includes('esp32')) {
+        openModuleInspector('esp32');
+        return 'The ESP32-S3-WROOM-1 is a dual-core 240 megahertz microcontroller with 16MB Flash and 8MB Octal PSRAM running camera vision, voice ASR, and the SPI TFT display.';
+      }
+      if (q.includes('bill') || q.includes('bom') || q.includes('cost')) {
+        openModuleInspector('bill_bom');
+        return 'The hanging Hardware BOM Bill shows a total cost of 1,890 rupees: 680 for ESP32-S3, 340 for VC-02, 290 for OV7670, and 580 for the 2.8 inch TFT display.';
+      }
+      if (q.includes('quiz') || q.includes('challenge')) {
+        nextQuizChallenge(false);
+        const qObj = QUIZ_BANK[state.quizIndex];
+        return `Let’s battle! Here is your quiz question: ${qObj.q}`;
+      }
+
+      // 6. General Arithmetic & Percentage Solver
+      const pctMatch = q.match(/(\d+(?:\.\d+)?)\s*%\s*of\s*(\d+(?:\.\d+)?)/);
+      if (pctMatch) {
+        const p = parseFloat(pctMatch[1]);
+        const base = parseFloat(pctMatch[2]);
+        const val = ((p / 100) * base).toFixed(2).replace(/\.00$/, '');
+        return `${p} percent of ${base} is ${val}.`;
+      }
+
+      const mathExpr = q.match(/(\d+(?:\.\d+)?)\s*([\+\-\*\/x×÷])\s*(\d+(?:\.\d+)?)/);
+      if (mathExpr) {
+        const a = parseFloat(mathExpr[1]);
+        const op = mathExpr[2];
+        const b = parseFloat(mathExpr[3]);
+        let res, opWord;
+        if (op === '+') { res = a + b; opWord = 'plus'; }
+        else if (op === '-') { res = a - b; opWord = 'minus'; }
+        else if (op === '*' || op === 'x' || op === '×') { res = a * b; opWord = 'times'; }
+        else { res = b !== 0 ? Number((a / b).toFixed(4)) : 'undefined'; opWord = 'divided by'; }
+        return `${a} ${opWord} ${b} equals ${res}.`;
+      }
+
+      const activeCard = STUDY_CARDS[state.currentCard];
+      return `Regarding "${query}": On your active ${activeCard.subject} card (${activeCard.equation}), ${style === 'eli5' ? activeCard.eli5 : activeCard.summary}`;
+    }
+
+    function speakConversationalAnswer(text, resumeListeningAfter = true) {
+      const statePill = document.getElementById('ai-voice-state-pill');
+      state.pipelineSpeaking = true;
+      state.voiceWaveIntensity = 1.0;
+      if (statePill) {
+        statePill.textContent = 'SPEAKING ANSWER...';
+        statePill.className = 'text-[9.5px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/25 text-cyan-200 border border-cyan-400';
+      }
+
+      if (speechRec && state.liveMicActive) {
+        try { speechRec.stop(); } catch (e) {}
+      }
+
+      const onDoneSpeaking = () => {
+        state.pipelineSpeaking = false;
+        if (statePill) {
+          statePill.textContent = state.aiVoiceModeActive ? 'LISTENING...' : 'STANDBY';
+          statePill.className = state.aiVoiceModeActive
+            ? 'text-[9.5px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 border border-emerald-400 animate-pulse'
+            : 'text-[9.5px] font-mono px-2 py-0.5 rounded-full bg-slate-900/90 text-emerald-300 border border-emerald-400/40';
+        }
+        if (resumeListeningAfter && state.aiVoiceModeActive && speechRec) {
+          try { speechRec.start(); } catch (e) {}
+        }
+      };
+
+      if (!window.speechSynthesis) {
+        setTimeout(onDoneSpeaking, 2800);
+        return;
+      }
+
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        const voices = window.speechSynthesis.getVoices();
+        if (state.voiceProfile === 'jarvis') {
+          const ukVoice = voices.find(v => /en-GB/i.test(v.lang)) || voices.find(v => /en/i.test(v.lang));
+          if (ukVoice) u.voice = ukVoice;
+          u.pitch = 0.92;
+          u.rate = 1.02;
+        } else if (state.voiceProfile === 'coach') {
+          const enVoice = voices.find(v => /en-(US|IN)/i.test(v.lang)) || voices.find(v => /en/i.test(v.lang));
+          if (enVoice) u.voice = enVoice;
+          u.pitch = 1.15;
+          u.rate = 1.1;
+        } else {
+          const natVoice = voices.find(v => /en-(US|GB|IN)/i.test(v.lang) && /Google|Natural|Samantha|Daniel|Microsoft/i.test(v.name))
+            || voices.find(v => /en/i.test(v.lang));
+          if (natVoice) u.voice = natVoice;
+          u.pitch = 1.02;
+          u.rate = 1.02;
+        }
+
+        u.onend = onDoneSpeaking;
+        u.onerror = onDoneSpeaking;
+        window.speechSynthesis.speak(u);
+      } catch (e) {
+        onDoneSpeaking();
+      }
+    }
+
+    // ---------------- CUSTOM 3D FLASHCARD CREATOR ----------------
+    function toggleCustomCardCreator() {
+      const form = document.getElementById('custom-card-form');
+      form.classList.toggle('hidden');
+    }
+
+    function createCustom3DFlashcard(e) {
+      e.preventDefault();
+      const subj = document.getElementById('cc-subject').value.trim().toUpperCase();
+      const eq = document.getElementById('cc-equation').value.trim();
+      const ans = document.getElementById('cc-answer').value.trim();
+      if (!subj || !eq || !ans) return;
+
+      const customKey = 'custom_' + Date.now();
+      STUDY_CARDS[customKey] = {
+        id: customKey,
+        subject: `${subj} • CUSTOM CARD`,
+        equation: eq,
+        cardHeader: `${subj} • USER CARD`,
+        cardPrompt: `Solve: ${eq}`,
+        answer: ans,
+        summary: `Custom flashcard problem "${eq}" solves to: ${ans}.`,
+        eli5: `For your custom card "${eq}", the answer is ${ans}!`,
+        socratic: `Think through each operation in "${eq}" carefully to reach ${ans}.`,
+        steps: [
+          `1. Given Problem: ${eq}`,
+          `2. Apply ${subj} rules`,
+          `3. Simplify expression`,
+          `4. Final Answer: ${ans}`
+        ]
+      };
+
+      const grid = document.getElementById('flashcards-grid');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = `card-${customKey}`;
+      btn.onclick = () => selectStudyCard(customKey);
+      btn.className = 'card-selector studio-card p-2.5 rounded-xl text-left';
+      btn.innerHTML = `
+        <div class="flex items-center justify-between text-[10px] font-mono">
+          <span class="px-1.5 py-0.5 rounded bg-pink-500/25 text-pink-200 font-bold">${clipText(subj, 10)}</span>
+          <span class="text-pink-300/75">CUSTOM</span>
+        </div>
+        <div class="font-mono font-bold text-xs text-white mt-1.5 truncate">${eq}</div>
+        <div class="text-[10px] text-slate-300/80 truncate">Ans: ${ans}</div>
+      `;
+      grid.prepend(btn);
+
+      document.getElementById('cc-subject').value = '';
+      document.getElementById('cc-equation').value = '';
+      document.getElementById('cc-answer').value = '';
+      document.getElementById('custom-card-form').classList.add('hidden');
+
+      selectStudyCard(customKey);
+      triggerOV7670Scan();
+      awardXP(25, 'Created Custom 3D Flashcard');
+    }
+
+    function setTFTMode(mode) {
+      state.tftMode = mode;
+      document.querySelectorAll('.tft-mode-btn').forEach(btn => {
+        const active = btn.dataset.mode === mode;
+        btn.className = active
+          ? 'tft-mode-btn active py-2 px-1 rounded-xl text-[10.5px] font-bold flex flex-col items-center justify-center gap-0.5 bg-gradient-to-r from-cyan-500/25 to-blue-500/25 text-cyan-200 border border-cyan-400/50 shadow-sm shadow-cyan-500/20 transition'
+          : 'tft-mode-btn py-2 px-1 rounded-xl text-[10.5px] font-semibold flex flex-col items-center justify-center gap-0.5 text-slate-300 hover:text-amber-200 hover:bg-amber-500/15 transition';
+      });
+    }
+
+    function selectStudyCard(cardKey) {
+      if (!STUDY_CARDS[cardKey]) return;
+      state.currentCard = cardKey;
+      state.tutorSubMode = 'SOLVE';
+      state.cardFlipProgress = 0;
+      updatePhysicalCardCanvas();
+      document.querySelectorAll('.card-selector').forEach(el => {
+        const isSel = el.id === `card-${cardKey}`;
+        el.className = isSel
+          ? 'card-selector studio-card p-2.5 rounded-xl text-left border-cyan-400/70 bg-gradient-to-br from-cyan-900/45 to-blue-950/60'
+          : 'card-selector studio-card p-2.5 rounded-xl text-left';
+      });
+      appendSerial(`[CARD] Placed ${STUDY_CARDS[cardKey].cardHeader} under OV7670 lens.`);
+    }
+
+    function triggerOV7670Scan() {
+      const card = STUDY_CARDS[state.currentCard];
+      state.scanBeamIntensity = 1.0;
+      state.tutorSubMode = 'SOLVE';
+      setTFTMode('OCR');
+      setCameraPreset('ov7670');
+      appendSerial(`[OV7670] Captured frame -> OCR: "${card.equation}"`);
+      const textToSpeak = state.teachingStyle === 'eli5' ? card.eli5 : state.teachingStyle === 'socratic' ? card.socratic : `Scanned ${card.subject}. ${card.summary}`;
+      speakConversationalAnswer(textToSpeak, state.aiVoiceModeActive);
+    }
+
+    // ---------------- ZERO-TO-ANSWER PIPELINE ----------------
+    let pipelineTimers = [];
+    function clearPipelineTimers() {
+      pipelineTimers.forEach(id => clearTimeout(id));
+      pipelineTimers = [];
+    }
+
+    function updatePipelineStepperUI(activeStage, statusTexts = {}) {
+      state.pipelineStage = activeStage;
+      const stageStyles = {
+        1: 'border-cyan-400 bg-cyan-950/60 shadow-lg shadow-cyan-500/20',
+        2: 'border-emerald-400 bg-emerald-950/60 shadow-lg shadow-emerald-500/20',
+        3: 'border-amber-400 bg-amber-950/60 shadow-lg shadow-amber-500/20',
+        4: 'border-fuchsia-400 bg-fuchsia-950/60 shadow-lg shadow-fuchsia-500/20'
+      };
+      for (let i = 1; i <= 4; i++) {
+        const box = document.getElementById(`pipe-stage-${i}`);
+        const stEl = document.getElementById(`pipe-status-${i}`);
+        if (!box || !stEl) continue;
+        if (i === activeStage) {
+          box.className = `pipe-stage-box rounded-xl p-2 border transition-all scale-[1.03] ${stageStyles[i]}`;
+        } else if (activeStage > 0 && i < activeStage) {
+          box.className = 'pipe-stage-box rounded-xl p-2 bg-[#080e1f]/90 border border-emerald-500/40 text-center transition-all';
+        } else {
+          box.className = 'pipe-stage-box rounded-xl p-2 bg-[#080e1f]/90 border border-slate-800 text-center transition-all';
+        }
+        if (statusTexts[i]) stEl.textContent = statusTexts[i];
+      }
+    }
+
+    function startSeeSpeakTellPipeline() {
+      clearPipelineTimers();
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      state.pipelineSpeaking = false;
+
+      const card = STUDY_CARDS[state.currentCard];
+      state.pipelineSpokenPrompt = 'Explain this step-by-step';
+
+      updatePipelineStepperUI(1, { 1: 'Scanning...', 2: 'Waiting', 3: 'Waiting', 4: 'Waiting' });
+      state.scanBeamIntensity = 1.0;
+      setTFTMode('OCR');
+      setCameraPreset('ov7670');
+      appendSerial(`[PIPELINE 1/4 • SEE] OV7670 scanning ${card.cardHeader}...`);
+
+      pipelineTimers.push(setTimeout(() => {
+        updatePipelineStepperUI(2, { 1: 'OCR Locked', 2: 'Listening...', 3: 'Waiting', 4: 'Waiting' });
+        state.voiceWaveIntensity = 1.0;
+        setTFTMode('VOICE');
+        setCameraPreset('hardware');
+        appendSerial(`[PIPELINE 2/4 • SPEAK] VC-02 captured prompt: "${state.pipelineSpokenPrompt}"`);
+      }, 1900));
+
+      pipelineTimers.push(setTimeout(() => {
+        updatePipelineStepperUI(3, { 1: 'OCR Locked', 2: 'Captured', 3: 'Solving...', 4: 'Waiting' });
+        setTFTMode('TELEMETRY');
+        setCameraPreset('hardware');
+        appendSerial(`[PIPELINE 3/4 • THINK] ESP32-S3 solving "${card.equation}"...`);
+      }, 3800));
+
+      pipelineTimers.push(setTimeout(() => {
+        updatePipelineStepperUI(4, { 1: 'OCR Locked', 2: 'Captured', 3: 'Solved', 4: 'Speaking...' });
+        setCameraPreset('tft');
+        setTFTMode('HOME');
+        state.tutorSubMode = 'SOLVE';
+        const spokenOutput = `I scanned ${card.equation}. ${card.steps.join('. ')}.`;
+        document.getElementById('ai-voice-tutor-reply').textContent = spokenOutput;
+        state.lastSpokenAnswer = spokenOutput;
+        speakConversationalAnswer(spokenOutput, state.aiVoiceModeActive);
+        pipelineTimers.push(setTimeout(() => {
+          updatePipelineStepperUI(0, { 1: 'Done ✓', 2: 'Done ✓', 3: 'Done ✓', 4: 'Answered ✓' });
+        }, 4200));
+      }, 5600));
+    }
+
+    function toggleDeskLamp() {
+      state.lampOn = !state.lampOn;
+      if (deskLampLight) deskLampLight.intensity = state.lampOn ? 1.45 : 0.0;
+      if (deskLampBulbMat) deskLampBulbMat.emissiveIntensity = state.lampOn ? 2.5 : 0.0;
+      document.getElementById('lamp-status-text').textContent = state.lampOn ? 'Lamp On' : 'Lamp Off';
+      showToast(state.lampOn ? 'Smart Desk Lamp On' : 'Smart Desk Lamp Off');
+    }
+
+    function cycleStudioRGBTheme() {
+      state.rgbThemeIndex = (state.rgbThemeIndex + 1) % STUDIO_RGB_THEMES.length;
+      const theme = STUDIO_RGB_THEMES[state.rgbThemeIndex];
+      document.getElementById('rgb-theme-label').textContent = theme.name;
+      if (scene) {
+        scene.background = new THREE.Color(theme.bgHex);
+        scene.fog = new THREE.FogExp2(theme.fogHex, 0.02);
+      }
+      if (neonStripMat) {
+        neonStripMat.color.setHex(theme.stripHex);
+        neonStripMat.emissive.setHex(theme.stripHex);
+      }
+      if (neonBackLight) neonBackLight.color.setHex(theme.stripHex);
+      if (rimLightObj) rimLightObj.color.setHex(theme.rimHex);
+      showToast(`Studio RGB Theme: ${theme.name}`);
+    }
+
+    function triggerGentleBreeze() {
+      state.breezeImpulse = 1.35;
+      showToast('Studio breeze swaying the 3D hanging bills');
+    }
+
+    function cycleLayoutOrientation() {
+      const split = document.getElementById('workspace-split');
+      const lbl = document.getElementById('layout-mode-label');
+      split.classList.remove('force-landscape', 'force-portrait');
+      if (state.layoutOverride === 'auto') {
+        state.layoutOverride = 'landscape';
+        split.classList.add('force-landscape');
+        lbl.textContent = 'Landscape';
+      } else if (state.layoutOverride === 'landscape') {
+        state.layoutOverride = 'portrait';
+        split.classList.add('force-portrait');
+        lbl.textContent = 'Portrait';
+      } else {
+        state.layoutOverride = 'auto';
+        lbl.textContent = 'Auto';
+      }
+      setTimeout(handleResize, 40);
+    }
+
+    // =========================================================================
+    // 5. CAMERA PRESETS, HOTSPOTS & 3D RAYCASTING
+    // =========================================================================
+    function setCameraPreset(key) {
+      const view = CAM_VIEWS[key];
+      if (!view) return;
+      cameraLerp = {
+        startPos: camera.position.clone(),
+        endPos: new THREE.Vector3(...view.pos),
+        startTarget: controls.target.clone(),
+        endTarget: new THREE.Vector3(...view.target),
+        t: 0
+      };
+      document.querySelectorAll('.cam-preset-btn').forEach(btn => {
+        const active = btn.dataset.cam === key;
+        btn.className = active
+          ? 'cam-preset-btn active px-2.5 py-1.5 rounded-xl text-[11px] font-medium whitespace-nowrap bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 transition'
+          : 'cam-preset-btn px-2.5 py-1.5 rounded-xl text-[11px] font-medium whitespace-nowrap text-slate-300 hover:text-white hover:bg-slate-800/70 transition';
+      });
+    }
+
+    function openModuleInspector(id) {
+      const info = INSPECTOR_ITEMS[id];
+      if (!info) return;
+      document.getElementById('insp-badge').textContent = info.badge;
+      document.getElementById('insp-name').textContent = info.name;
+      document.getElementById('insp-subhead').textContent = info.subhead;
+      document.getElementById('insp-summary').textContent = info.summary;
+      document.getElementById('insp-pinout').innerHTML = info.pinout.map(p => `<div>• ${p}</div>`).join('');
+      document.getElementById('inspector-card').classList.remove('hidden');
+
+      if (id.startsWith('bill_')) {
+        const billObj = hangingBills.find(b => b.id === id);
+        if (billObj) {
+          const bx = billObj.pivot.position.x;
+          cameraLerp = {
+            startPos: camera.position.clone(),
+            endPos: new THREE.Vector3(bx, 2.95, 0.25),
+            startTarget: controls.target.clone(),
+            endTarget: new THREE.Vector3(bx, 2.85, -2.14),
+            t: 0
+          };
+        }
+      } else if (id === 'esp32' || id === 'vc02') {
+        setCameraPreset('hardware');
+      } else if (CAM_VIEWS[id]) {
+        setCameraPreset(id);
+      }
+    }
+
+    function closeInspector() {
+      document.getElementById('inspector-card').classList.add('hidden');
+    }
+
+    function toggleHotspots() {
+      state.hotspotsVisible = !state.hotspotsVisible;
+      document.getElementById('hotspots-layer').style.display = state.hotspotsVisible ? 'block' : 'none';
+      showToast(state.hotspotsVisible ? '3D Pins Shown' : '3D Pins Hidden');
+    }
+
+    function buildHotspotDOM() {
+      const layer = document.getElementById('hotspots-layer');
+      layer.innerHTML = '';
+      hotspotNodes.forEach(node => {
+        const btn = document.createElement('button');
+        btn.id = `pin-${node.id}`;
+        btn.className = 'hotspot-pin studio-glass px-2 py-0.5 rounded-full text-[9.5px] font-mono font-semibold text-white border border-cyan-400/40 shadow-lg flex items-center gap-1';
+        btn.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${node.dotColor}"></span><span>${node.label}</span>`;
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          openModuleInspector(node.id);
+        };
+        layer.appendChild(btn);
+      });
+    }
+
+    function updateHotspotsProjection() {
+      if (!state.hotspotsVisible) return;
+      const container = document.getElementById('canvas-container');
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      hotspotNodes.forEach(node => {
+        const el = document.getElementById(`pin-${node.id}`);
+        if (!el) return;
+        const p = node.pos.clone().project(camera);
+        if (p.z > 1) { el.style.opacity = '0'; return; }
+        el.style.left = `${(p.x * 0.5 + 0.5) * w}px`;
+        el.style.top = `${(-p.y * 0.5 + 0.5) * h}px`;
+        el.style.opacity = '1';
+      });
+    }
+
+    function setup3DPointerInteractions() {
+      const dom = renderer.domElement;
+      let downXY = { x: 0, y: 0 };
+
+      dom.addEventListener('pointermove', e => {
+        const rect = dom.getBoundingClientRect();
+        pointerVec.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerVec.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerVec, camera);
+        const hits = raycaster.intersectObjects(scene.children, true);
+
+        let foundModule = null;
+        for (const h of hits) {
+          let obj = h.object;
+          while (obj) {
+            if (obj.userData && obj.userData.moduleId) { foundModule = obj; break; }
+            obj = obj.parent;
+          }
+          if (foundModule) break;
+        }
+
+        if (hoveredMesh && hoveredMesh !== foundModule && hoveredMesh.material && hoveredMesh.material.emissive) {
+          if (!hoveredMesh.userData.isTFT) hoveredMesh.material.emissive.setHex(0x000000);
+        }
+        hoveredMesh = foundModule;
+        dom.style.cursor = foundModule ? 'pointer' : 'grab';
+
+        if (foundModule && foundModule.material && foundModule.material.emissive && !foundModule.userData.isTFT) {
+          foundModule.material.emissive.setHex(0x0c2d48);
+        }
+      });
+
+      dom.addEventListener('pointerdown', e => { downXY = { x: e.clientX, y: e.clientY }; });
+      dom.addEventListener('pointerup', e => {
+        if (Math.hypot(e.clientX - downXY.x, e.clientY - downXY.y) > 6) return;
+        const rect = dom.getBoundingClientRect();
+        pointerVec.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        pointerVec.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerVec, camera);
+        const hits = raycaster.intersectObjects(scene.children, true);
+        for (const h of hits) {
+          let obj = h.object;
+          while (obj) {
+            if (obj.userData && obj.userData.moduleId) {
+              openModuleInspector(obj.userData.moduleId);
+              return;
+            }
+            obj = obj.parent;
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 6. SPECTRUM BAR, SERIAL LOG & ANIMATION LOOP
+    // =========================================================================
+    function renderVC02SpectrumBar(timeSec) {
+      const c = document.getElementById('vc02-spectrum-canvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      const W = c.width;
+      const H = c.height;
+      ctx.fillStyle = '#050810';
+      ctx.fillRect(0, 0, W, H);
+
+      const active = state.voiceWaveIntensity > 0.08 || state.liveMicActive || state.pipelineSpeaking;
+      const count = 44;
+      const step = (W - 16) / count;
+      for (let i = 0; i < count; i++) {
+        const amp = active
+          ? Math.abs(Math.sin(timeSec * 12 + i * 0.45) * Math.cos(timeSec * 4 - i * 0.2)) * (0.45 + state.voiceWaveIntensity * 0.55)
+          : 0.08 + Math.abs(Math.sin(timeSec * 2 + i * 0.3)) * 0.06;
+        const bh = Math.max(3, amp * (H - 6));
+        ctx.fillStyle = active ? '#10b981' : '#38bdf8';
+        ctx.fillRect(8 + i * step, (H - bh) / 2, step - 2.5, bh);
+      }
+    }
+
+    function appendSerial(line) {
+      const el = document.getElementById('esp-serial-log');
+      if (!el) return;
+      const now = new Date();
+      const ts = `${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}.${String(now.getMilliseconds()).padStart(3, '0')}`;
+      const row = document.createElement('div');
+      row.innerHTML = `<span class="text-slate-500">[${ts}]</span> <span>${line}</span>`;
+      el.appendChild(row);
+      el.scrollTop = el.scrollHeight;
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const box = document.getElementById('studio-toast');
+      document.getElementById('studio-toast-msg').textContent = msg;
+      box.style.opacity = '1';
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => { box.style.opacity = '0'; }, 2300);
+    }
+
+    function handleResize() {
+      const container = document.getElementById('canvas-container');
+      if (!container || !renderer || !camera) return;
+      const w = container.clientWidth;
+      const h = Math.max(container.clientHeight, 1);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+
+    function animate(nowMs) {
+      requestAnimationFrame(animate);
+      const t = nowMs * 0.001;
+
+      if (cameraLerp) {
+        cameraLerp.t = Math.min(1, cameraLerp.t + 0.045);
+        const ease = 1 - Math.pow(1 - cameraLerp.t, 3);
+        camera.position.lerpVectors(cameraLerp.startPos, cameraLerp.endPos, ease);
+        controls.target.lerpVectors(cameraLerp.startTarget, cameraLerp.endTarget, ease);
+        if (cameraLerp.t >= 1) cameraLerp = null;
+      }
+
+      controls.update();
+
+      // Hanging 3D bills gentle sway
+      state.breezeImpulse = Math.max(0.22, state.breezeImpulse - 0.004);
+      hangingBills.forEach(b => {
+        b.pivot.rotation.x = 0.03 + Math.sin(t * 1.45 + b.phase) * 0.055 * state.breezeImpulse;
+        b.pivot.rotation.z = Math.cos(t * 1.1 + b.phase) * 0.025 * state.breezeImpulse;
+      });
+
+      // Swappable 3D Desk Flashcard Slide/Pop Animation
+      if (deskCardMesh && state.cardFlipProgress < 1) {
+        state.cardFlipProgress = Math.min(1, state.cardFlipProgress + 0.08);
+        const arc = Math.sin(state.cardFlipProgress * Math.PI);
+        deskCardMesh.position.y = 0.052 + arc * 0.22;
+        deskCardMesh.rotation.z = arc * 0.18;
+      }
+
+      // 3D Achievement Trophy Levitation & Spin
+      state.trophySpinBoost = Math.max(0, state.trophySpinBoost - 0.015);
+      if (trophyGroup && trophyGroup.userData.crystal) {
+        const cry = trophyGroup.userData.crystal;
+        cry.position.y = 0.72 + Math.sin(t * 2.4) * 0.045;
+        cry.rotation.y += 0.018 + state.trophySpinBoost * 0.18;
+      }
+      if (trophyRingMesh) {
+        trophyRingMesh.rotation.z += 0.025 + state.trophySpinBoost * 0.15;
+      }
+
+      // 3D Confetti Burst Physics
+      confettiParticles.forEach(p => {
+        if (!p.mesh.visible) return;
+        p.life -= 0.014;
+        if (p.life <= 0) {
+          p.mesh.visible = false;
+          return;
+        }
+        p.vel.y -= 0.085;
+        p.mesh.position.addScaledVector(p.vel, 0.016);
+        p.mesh.rotation.x += p.rotVel.x * 0.016;
+        p.mesh.rotation.y += p.rotVel.y * 0.016;
+        if (p.mesh.position.y < 0.04) {
+          p.mesh.position.y = 0.04;
+          p.vel.y *= -0.35;
+        }
+      });
+
+      // Decay sensor pulses
+      state.scanBeamIntensity = Math.max(0, state.scanBeamIntensity - 0.015);
+      state.voiceWaveIntensity = Math.max(0, state.voiceWaveIntensity - 0.01);
+
+      // Aurora RGB Neon Strip breathing
+      if (neonStripMat && state.rgbThemeIndex === 0) {
+        const hue = (0.52 + Math.sin(t * 0.45) * 0.14 + 1) % 1;
+        neonStripMat.color.setHSL(hue, 0.92, 0.58);
+        neonStripMat.emissive.setHSL(hue, 0.95, 0.52);
+        if (neonBackLight) neonBackLight.color.setHSL(hue, 0.9, 0.55);
+      }
+
+      // AI-Reactive Smart Desk Lamp Shade Glow when AI Voice is speaking
+      if (deskLampShadeMat && state.lampOn) {
+        if (state.pipelineSpeaking || state.aiVoiceModeActive) {
+          deskLampShadeMat.emissive.setHex(state.pipelineSpeaking ? 0x10b981 : 0x0284c7);
+          deskLampShadeMat.emissiveIntensity = 0.45 + Math.sin(t * 8) * 0.25;
+        } else {
+          deskLampShadeMat.emissiveIntensity = 0.0;
+        }
+      }
+
+      if (espRgbLedMat) {
+        if (state.pipelineStage === 3) {
+          espRgbLedMat.color.setHex(0xfbbf24);
+          espRgbLedMat.emissive.setHex(0xf59e0b);
+          espRgbLedMat.emissiveIntensity = 2.6 + Math.sin(t * 22) * 1.2;
+        } else if (state.pipelineStage === 4 || state.pipelineSpeaking) {
+          espRgbLedMat.color.setHex(0xc084fc);
+          espRgbLedMat.emissive.setHex(0xa855f7);
+          espRgbLedMat.emissiveIntensity = 2.4 + Math.sin(t * 12) * 0.8;
+        } else {
+          espRgbLedMat.color.setHex(0x22d3ee);
+          espRgbLedMat.emissive.setHex(0x22d3ee);
+          espRgbLedMat.emissiveIntensity = 1.6 + Math.sin(t * 4) * 0.7;
+        }
+      }
+      if (vc02LedMat) {
+        vc02LedMat.emissiveIntensity = 1.4 + state.voiceWaveIntensity * 2.5 + Math.sin(t * 8) * 0.4;
+      }
+      if (ovScanBeamMat) {
+        const stageBoost = state.pipelineStage === 1 ? 0.34 : 0.0;
+        ovScanBeamMat.opacity = 0.06 + stageBoost + state.scanBeamIntensity * 0.28 + Math.sin(t * 3) * 0.02;
+      }
+      if (ovReticleMat) {
+        const stageBoost = state.pipelineStage === 1 ? 0.45 : 0.0;
+        ovReticleMat.opacity = 0.42 + stageBoost + state.scanBeamIntensity * 0.5 + Math.sin(t * 5) * 0.12;
+      }
+      dataBusLines.forEach((bus, idx) => {
+        if (state.pipelineStage === 3 || state.pipelineSpeaking) {
+          const pulse = Math.max(0, Math.sin(t * 18 - idx * 0.9));
+          bus.mat.emissive.setHex(bus.baseCol);
+          bus.mat.emissiveIntensity = pulse * 1.4;
+        } else {
+          bus.mat.emissiveIntensity = 0.0;
+        }
+      });
+      voiceWaveRings.forEach((ring, idx) => {
+        const phase = (t * 2.2 + idx * 0.33) % 1;
+        ring.scale.setScalar(0.85 + phase * 0.75);
+        ring.material.opacity = (state.voiceWaveIntensity > 0.05 || state.liveMicActive || state.pipelineStage === 2 || state.pipelineSpeaking)
+          ? (1 - phase) * (0.35 + state.voiceWaveIntensity * 0.55)
+          : 0;
+      });
+
+      renderTFTScreen(t);
+      renderVC02SpectrumBar(t);
+      updateHotspotsProjection();
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      init3DWorkstation();
+      buildHotspotDOM();
+      renderQuizArena();
+      appendSerial('[BOOT] ESP32-S3-WROOM-1 Dual-Core LX7 @ 240MHz online.');
+      appendSerial('[STUDIO] 4 hanging 3D bills, RGB lamp & XP Trophy initialized.');
+      appendSerial('[AI VOICE] Conversational Voice Tutor & Quiz Arena ready.');
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
